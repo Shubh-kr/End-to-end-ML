@@ -1,0 +1,31 @@
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+.pytest_cache/
+.ruff_cache/
+*.egg-info/
+dist/
+build/
+
+# Secrets: only .env.example is committed
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+
+# Data and run outputs (rebuilt by the pipeline, never committed)
+data/
+mlruns/
+mlflow.db
+artifacts/
+reports/
+*.skops
+*.joblib
+*.bin
+
+# Editors and OS
+.vscode/
+.idea/
+.DS_Store

@@ -1,0 +1,25 @@
+# Working rules for this repository
+
+This repo is being rebuilt phase by phase from `docs/PLAN.md`. Read that file before any work.
+
+## How work is done
+- One phase per branch (`phase-N/<short-name>`) and one pull request. Stop when the PR is open.
+- Never push to `main`, never merge, never force-push, never rewrite history. The owner reviews and merges.
+- Ask the owner before renaming the repo, changing repo settings, or opening any account (Render, etc.).
+- Python 3.12, managed with `uv` only (`uv add`, `uv sync --locked`, `uv run`). Commit `uv.lock`.
+- `uv run ruff check .`, `uv run ruff format --check .` and `uv run pytest` must pass before a PR.
+
+## Security
+- No secrets, keys, tokens or passwords in code, tests, notebooks or commits. Settings come from the
+  environment; document new ones in `.env.example` with empty values.
+- Persist models with skops, not pickle or joblib.
+- gitleaks runs in pre-commit and CI; never bypass it.
+
+## Honesty
+- Every tool, number and claim in README.md must be backed by code or a generated report in this repo.
+- Report the real metrics from the latest run, even when modest. Readmission is hard to predict.
+
+## Layout
+- `src/readmission_risk/`: package code. `tests/`: pytest. `docs/`: plan and design notes.
+- `legacy/`: the 2024 Iris code, kept for history only. Don't edit, lint or import it.
+- `data/`, `mlruns/`, `artifacts/`, `reports/` are build outputs and stay out of git.
