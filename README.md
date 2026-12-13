@@ -1,12 +1,43 @@
-# End-to-end-ML
-Detailed overview of creating and deploying an ML pipeline leveraging a Microservice based architecture.
+# readmission-risk-ml
 
-## Project Description
-Building a machine learning pipeline that is effective and relaiable can be a challenging task. One of the critical challenges is data leakage, where information from the future or target variable is inadvertently leaked into the training data, leading to over-optimisitic model performance metrics. Another challenge is deploying the final model for real world use, which require integrating the model into an existing system and ensuring consistent performance over time.
+[![CI](https://github.com/Shubh-kr/End-to-end-ML/actions/workflows/ci.yml/badge.svg)](https://github.com/Shubh-kr/End-to-end-ML/actions/workflows/ci.yml)
 
-This project will provide an end-to-end process to address these challenges, from building to deploying machine learning models. This pipleine is designed to prevent data leakage and generate an automatic report for each run. Then, these model deploys as an API tha can be used in a web app. This approach is to make model deployment more efficeint and more manageable. It can be applied in a microservice architecture. Few Interesting getaways from this project:
-- ML pipeline that prevents data leakage and generates a report.
-- Microservice architerture approach consists of Authentication, Machine Learning and Web App Service.
-- Consider a security with authentication and hiding credentials.
+> **Rebuild in progress.** This repo is being rebuilt phase by phase. Nothing below the roadmap is
+> claimed until its phase is merged.
 
+A hospital readmission risk system built end to end: a training pipeline that prevents data leakage
+and writes a report for every run, a model API, a sign-in service and a web app, each in its own
+container.
 
+It uses the UCI [Diabetes 130-US Hospitals 1999-2008](https://archive.ics.uci.edu/dataset/296/diabetes+130-us-hospitals+for-years+1999-2008)
+dataset (CC BY 4.0) to predict readmission within 30 days. It is a demo, not a clinical tool.
+
+## Roadmap
+
+| Phase | What it adds | Status |
+| --- | --- | --- |
+| 0 | Project scaffold, CI, secret scanning, plan | In review |
+| 1 | Data checks and a leakage-safe training pipeline | Planned |
+| 2 | HTML report for every run, model release | Planned |
+| 3 | Model API service | Planned |
+| 4 | Sign-in service and security | Planned |
+| 5 | Web app | Planned |
+| 6 | Docker Compose and integration tests | Planned |
+| 7 | Live demo and drift monitoring | Planned |
+
+The full plan is in [docs/PLAN.md](docs/PLAN.md).
+
+## Run it locally
+
+Needs [uv](https://docs.astral.sh/uv/).
+
+```bash
+uv sync
+uv run pytest
+uv run pre-commit install   # ruff and gitleaks on every commit
+```
+
+## The 2024 version
+
+The original Iris pipeline from March 2024 is kept in [legacy/](legacy/) and tagged `v0-2024-iris`.
+Its README promised microservices, sign-in and a web app; this rebuild delivers them.
