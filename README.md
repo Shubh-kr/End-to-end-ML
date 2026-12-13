@@ -51,6 +51,26 @@ Try it offline on synthetic data, which has no real patients and no real signal:
 uv run readmission-risk train --synthetic 5000 --trials 3 --no-mlflow
 ```
 
+## Results so far
+
+From the [Train workflow](https://github.com/Shubh-kr/readmission-risk-ml/actions/workflows/train.yml)
+on 13 Dec 2026 (seed 42, 25 tuning trials), on patients held out from all training and tuning:
+
+| Metric | Gradient boosting, calibrated | Logistic regression baseline |
+| --- | --- | --- |
+| ROC AUC | 0.682 | 0.678 |
+| Average precision | 0.240 | 0.227 |
+| Brier score (lower is better) | 0.095 | 0.096 |
+| Log loss (lower is better) | 0.331 | 0.333 |
+
+In patient-grouped cross-validation, gradient boosting scored 0.669 ROC AUC against 0.660 for the
+baseline, which clears the run's gate.
+
+What this means: the model ranks a random readmitted patient above a random non-readmitted one about
+68% of the time. That is in line with what is usually reported for this dataset, and only slightly
+better than the linear baseline. Readmission is hard to predict from billing-style records, so the
+value of this project is in the honest evaluation, not the headline number.
+
 ## How the training pipeline avoids leakage
 
 - **Patients, not rows, are split.** One patient can have many encounters. Train, calibration and

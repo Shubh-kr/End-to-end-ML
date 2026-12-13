@@ -65,7 +65,12 @@ def main(argv: list[str] | None = None) -> int:
         extra={"data_source": source},
     )
     metrics = train(frame, config, data_sha256=sha)
-    print(json.dumps({k: metrics[k] for k in ("test", "baseline", "beats_baseline")}, indent=2))
+    print(
+        json.dumps(
+            {k: metrics[k] for k in ("test", "baseline", "beats_baseline", "splits", "cohort")},
+            indent=2,
+        )
+    )
     if args.gate and not metrics["beats_baseline"]:
         print("Gate failed: gradient boosting did not beat the baseline", file=sys.stderr)
         return 1
