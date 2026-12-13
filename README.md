@@ -1,6 +1,6 @@
 # readmission-risk-ml
 
-[![CI](https://github.com/Shubh-kr/End-to-end-ML/actions/workflows/ci.yml/badge.svg)](https://github.com/Shubh-kr/End-to-end-ML/actions/workflows/ci.yml)
+[![CI](https://github.com/Shubh-kr/readmission-risk-ml/actions/workflows/ci.yml/badge.svg)](https://github.com/Shubh-kr/readmission-risk-ml/actions/workflows/ci.yml)
 
 > **Rebuild in progress.** This repo is being rebuilt phase by phase. Nothing below the roadmap is
 > claimed until its phase is merged.
@@ -16,8 +16,8 @@ dataset (CC BY 4.0) to predict readmission within 30 days. It is a demo, not a c
 
 | Phase | What it adds | Status |
 | --- | --- | --- |
-| 0 | Project scaffold, CI, secret scanning, plan | In review |
-| 1 | Data checks and a leakage-safe training pipeline | Planned |
+| 0 | Project scaffold, CI, secret scanning, plan | Done |
+| 1 | Data checks and a leakage-safe training pipeline | In review |
 | 2 | HTML report for every run, model release | Planned |
 | 3 | Model API service | Planned |
 | 4 | Sign-in service and security | Planned |
@@ -37,7 +37,44 @@ uv run pytest
 uv run pre-commit install   # ruff and gitleaks on every commit
 ```
 
+Train on the real data (downloads about 18 MB from the UCI repository):
+
+```bash
+uv run readmission-risk download
+uv run readmission-risk train            # writes artifacts/metrics.json and artifacts/model.skops
+uv run mlflow ui --backend-store-uri sqlite:///mlflow.db   # browse runs
+```
+
+Try it offline on synthetic data, which has no real patients and no real signal:
+
+```bash
+uv run readmission-risk train --synthetic 5000 --trials 3 --no-mlflow
+```
+
+## How the training pipeline avoids leakage
+
+- **Patients, not rows, are split.** One patient can have many encounters. Train, calibration and
+  test sets never share a patient, and the code checks this on every run.
+- **Impossible labels are removed.** Encounters that ended in death or hospice can't be readmitted,
+  so they are dropped before training (discharge codes 11, 13, 14, 19, 20, 21).
+- **Everything that learns from data is fit on training rows only.** Imputers, encoders, scalers and
+  the model live in one scikit-learn pipeline. High-cardinality codes (diagnoses, specialty, payer)
+  use target encoding with internal cross-fitting.
+- **Data is checked before use.** A pandera schema rejects unknown labels, out-of-range counts and
+  duplicate encounters.
+- **Tuning never sees the test set.** Optuna tunes gradient boosting with patient-grouped
+  cross-validation; a logistic regression baseline is scored the same way, and the run fails if
+  gradient boosting doesn't beat it.
+- **Probabilities are calibrated** on a separate patient-grouped split, so a predicted 20% means
+  roughly 20%.
+- **Models are saved with skops**, not pickle, and loading accepts only scikit-learn, NumPy and
+  this package's own types.
+
+One known limit: the target encoder's internal cross-fitting splits rows, not patients, so a
+patient's other encounters can inform their own encoding during training. Test scores are not
+affected, because the test patients are held out entirely.
+
 ## The 2024 version
 
-The original Iris pipeline from March 2024 is kept in [legacy/](legacy/) and tagged `v0-2024-iris`.
+The original Iris pipeline from March 2024 is kept in [legacy/](legacy/).
 Its README promised microservices, sign-in and a web app; this rebuild delivers them.

@@ -5,7 +5,20 @@ description = "Leakage-safe hospital readmission risk model with a report per ru
 readme = "README.md"
 requires-python = ">=3.12,<3.14"
 authors = [{ name = "Shubham Kumar" }]
-dependencies = []
+dependencies = [
+    "mlflow>=3",
+    "numpy>=2",
+    "optuna>=4",
+    "pandas>=3",
+    "pandera>=0.30",
+    "pyarrow>=20",
+    "scikit-learn>=1.9",
+    "skops>=0.13",
+    "ucimlrepo>=0.0.7",
+]
+
+[project.scripts]
+readmission-risk = "readmission_risk.cli:main"
 
 [dependency-groups]
 dev = [
@@ -29,7 +42,8 @@ extend-exclude = ["legacy"]
 
 [tool.ruff.lint]
 select = ["E", "F", "W", "I", "B", "UP", "SIM", "N", "S", "PT", "RUF"]
-ignore = []
+# N803/N806: X for feature matrices is the scikit-learn convention.
+ignore = ["N803", "N806"]
 
 [tool.ruff.lint.per-file-ignores]
 "tests/**" = ["S101"]
