@@ -20,8 +20,10 @@ ENV UV_COMPILE_BYTECODE=1 \
     UV_PROJECT_ENVIRONMENT=/opt/venv
 WORKDIR /src
 COPY pyproject.toml uv.lock README.md ./
-# The auth service is a member of the uv workspace; uv reads its metadata but doesn't install it.
+# The auth service and web app are members of the uv workspace; uv reads their metadata but
+# doesn't install them.
 COPY services/auth/pyproject.toml services/auth/
+COPY services/web/pyproject.toml services/web/
 RUN uv sync --locked --no-default-groups --group api --no-install-project
 COPY src ./src
 RUN uv sync --locked --no-default-groups --group api --no-editable

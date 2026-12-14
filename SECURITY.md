@@ -59,11 +59,20 @@ scores and explains across the two built images on every pull request
   no-referrer` and `Cache-Control: no-store` (the public key set is cacheable for 5 minutes).
 - **Input limits:** user names up to 64 characters, passwords up to 128, request bodies validated
   against the training schema, batches up to 1,000 rows.
-- **Containers:** both images run as a non-root user, carry no secrets, and pin the Python base image
-  by digest. The auth image has no scientific libraries in it.
+- **Containers:** all three images run as a non-root user, carry no secrets, and pin the Python base
+  image by digest. The auth and web images have no training libraries in them.
 - **Models:** saved with skops, never pickle, because loading a pickle can run code. The image checks
   the model file's SHA-256 at build time.
 - **Secrets in git:** gitleaks runs in pre-commit and over the full history in CI.
+- **Web app:** the Streamlit app keeps the token in the server-side session, never in the browser,
+  and drops the password as soon as sign-in returns. It signs out when the token expires or a
+  service answers 401. After 5 wrong passwords (`SIGN_IN_ATTEMPTS`) a session waits 60 seconds
+  (`SIGN_IN_LOCKOUT_SECONDS`) before it can try again. Streamlit's XSRF check is on, uploads are
+  capped at 2 MB and 1,000 rows (`MAX_CSV_ROWS`), and the service addresses must be plain http or
+  https with no user name, password, query or fragment. Text from a service or a CSV file is
+  escaped before it is shown as Markdown, and cells in the results file that start with `=`, `+`,
+  `-`, `@`, a tab or a carriage return get a leading `'` so a spreadsheet won't run them. The app
+  never follows redirects from the services.
 
 ## Setting it up
 
@@ -106,3 +115,8 @@ stop working; with 15-minute tokens, users only sign in again.
   password change or lockout beyond the rate limit.
 - Tokens can't be revoked before they expire; the short lifetime is the control.
 - Rate limits are per instance and in memory. Several instances would need a shared store.
+- The web app's sign-in lockout is per browser session, so a new session starts with a fresh count.
+  The auth service's rate limit still applies, but it sees every web user as the web app's
+  address, so all of them share its 5 sign-ins a minute.
+- Streamlit sets no security headers of its own (no Content-Security-Policy or frame rules). A
+  hosted copy should sit behind a proxy that adds them.

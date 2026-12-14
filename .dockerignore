@@ -6,4 +6,6 @@
 !src/
 !services/auth/pyproject.toml
 !services/auth/src/
+!services/web/pyproject.toml
+!services/web/src/
 **/__pycache__

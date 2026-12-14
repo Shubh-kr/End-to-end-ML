@@ -1,9 +1,10 @@
 name: Publish service images
 
-# Run by hand from the Actions tab, on main only. Builds the auth service image and the model
-# service image (with the model release pinned in the Dockerfile), checks them together, and pushes
-# both to GitHub Container Registry as ghcr.io/<owner>/readmission-risk-auth and
-# ghcr.io/<owner>/readmission-risk-api. A new package starts private; make it public from the
+# Run by hand from the Actions tab, on main only. Builds the auth service image, the model service
+# image (with the model release pinned in the Dockerfile) and the web app image, checks them
+# together, and pushes all three to GitHub Container Registry as
+# ghcr.io/<owner>/readmission-risk-auth, ghcr.io/<owner>/readmission-risk-api and
+# ghcr.io/<owner>/readmission-risk-web. A new package starts private; make it public from the
 # package's settings page if you want others to pull it.
 
 on:
@@ -35,6 +36,7 @@ jobs:
           [[ "$model_tag" =~ ^v[0-9]+\.[0-9]+\.[0-9]+(-[a-z0-9.]+)?$ ]] || { echo "Bad model tag: $model_tag"; exit 1; }
           echo "image=ghcr.io/${owner}/readmission-risk-api" >> "$GITHUB_OUTPUT"
           echo "auth_image=ghcr.io/${owner}/readmission-risk-auth" >> "$GITHUB_OUTPUT"
+          echo "web_image=ghcr.io/${owner}/readmission-risk-web" >> "$GITHUB_OUTPUT"
           echo "model_tag=${model_tag}" >> "$GITHUB_OUTPUT"
           echo "short_sha=${GITHUB_SHA::7}" >> "$GITHUB_OUTPUT"
       # --provenance=false: by default BuildKit wraps each image in an index with an attestation
@@ -66,17 +68,33 @@ jobs:
           -t "${IMAGE}:${MODEL_TAG}-${SHORT_SHA}"
           -t "${IMAGE}:${MODEL_TAG}"
           -t "${IMAGE}:latest" .
-      - name: Smoke test both images before pushing
+      - name: Build the web app image
+        env:
+          WEB_IMAGE: ${{ steps.names.outputs.web_image }}
+          SHORT_SHA: ${{ steps.names.outputs.short_sha }}
+        run: >
+          docker build
+          --provenance=false
+          --sbom=false
+          --label "org.opencontainers.image.revision=${GITHUB_SHA}"
+          -f services/web/Dockerfile
+          -t "${WEB_IMAGE}:${SHORT_SHA}"
+          -t "${WEB_IMAGE}:latest" .
+      - name: Smoke test all three images before pushing
         env:
           AUTH_IMAGE: ${{ steps.names.outputs.auth_image }}
           IMAGE: ${{ steps.names.outputs.image }}
+          WEB_IMAGE: ${{ steps.names.outputs.web_image }}
           SHORT_SHA: ${{ steps.names.outputs.short_sha }}
           MODEL_TAG: ${{ steps.names.outputs.model_tag }}
-        run: scripts/smoke_stack.sh "${AUTH_IMAGE}:${SHORT_SHA}" "${IMAGE}:${MODEL_TAG}"
+        run: >
+          scripts/smoke_stack.sh "${AUTH_IMAGE}:${SHORT_SHA}" "${IMAGE}:${MODEL_TAG}"
+          "${WEB_IMAGE}:${SHORT_SHA}"
       - name: Push to GHCR
         env:
           AUTH_IMAGE: ${{ steps.names.outputs.auth_image }}
           IMAGE: ${{ steps.names.outputs.image }}
+          WEB_IMAGE: ${{ steps.names.outputs.web_image }}
           MODEL_TAG: ${{ steps.names.outputs.model_tag }}
           SHORT_SHA: ${{ steps.names.outputs.short_sha }}
           GH_TOKEN: ${{ github.token }}
@@ -87,10 +105,13 @@ jobs:
           docker push "${IMAGE}:${MODEL_TAG}-${SHORT_SHA}"
           docker push "${IMAGE}:${MODEL_TAG}"
           docker push "${IMAGE}:latest"
+          docker push "${WEB_IMAGE}:${SHORT_SHA}"
+          docker push "${WEB_IMAGE}:latest"
           docker logout ghcr.io
           {
             echo "Pushed \`${AUTH_IMAGE}:${SHORT_SHA}\` (also \`latest\`)."
             echo "Pushed \`${IMAGE}:${MODEL_TAG}-${SHORT_SHA}\` (also \`${MODEL_TAG}\` and \`latest\`)."
+            echo "Pushed \`${WEB_IMAGE}:${SHORT_SHA}\` (also \`latest\`)."
             echo
-            echo "Both need settings at run time; see SECURITY.md."
+            echo "All three need settings at run time; see SECURITY.md."
           } >> "$GITHUB_STEP_SUMMARY"

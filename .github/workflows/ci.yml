@@ -48,10 +48,13 @@ jobs:
         run: docker build -f services/auth/Dockerfile -t readmission-risk-auth:ci .
       - name: Build the model service image (not pushed)
         run: docker build -t readmission-risk-api:ci .
-      - name: Sign in, score and explain across both containers
-        run: scripts/smoke_stack.sh readmission-risk-auth:ci readmission-risk-api:ci
+      - name: Build the web app image (not pushed)
+        run: docker build -f services/web/Dockerfile -t readmission-risk-web:ci .
+      - name: Sign in, score and explain across all three containers
+        run: scripts/smoke_stack.sh readmission-risk-auth:ci readmission-risk-api:ci readmission-risk-web:ci
       - name: Container logs
         if: always()
         run: |
           docker logs smoke-auth || true
           docker logs smoke-model || true
+          docker logs smoke-web || true
