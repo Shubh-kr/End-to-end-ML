@@ -109,7 +109,7 @@ Every training run writes `artifacts/report.html`, a single self-contained page,
 - **Results:** test metrics against the baseline, with ROC, precision-recall and calibration curves.
 - **Threshold:** a risk cut-off chosen on the calibration split (highest F1), and what it flags,
   catches and misses on the test set.
-- **Explanations:** mean absolute SHAP values per original column.
+- **Explanations:** mean absolute SHAP values per original column (a categorical column's categories are added together per encounter first), plus readmission rates by discharge destination.
 - **Performance by group:** race, gender and age band, as an audit. Small groups are listed but not
   scored.
 - **Leaky versus safe:** the same model trained with the three classic mistakes (random row split,

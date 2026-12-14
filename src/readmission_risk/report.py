@@ -21,6 +21,8 @@ from jinja2 import Environment, select_autoescape
 from sklearn.calibration import calibration_curve
 from sklearn.metrics import precision_recall_curve, roc_curve
 
+from readmission_risk.cohort import build_cohort
+from readmission_risk.config import DISCHARGE_NAMES
 from readmission_risk.explain import mean_abs_shap
 from readmission_risk.fairness import MIN_GROUP_ROWS, slice_table
 from readmission_risk.leaky import leaky_auc
@@ -85,6 +87,31 @@ def _shap_chart(importance: pd.Series, top: int = 15) -> str:
     return _png(fig)
 
 
+def discharge_table(X: pd.DataFrame, y: pd.Series | np.ndarray) -> list[dict]:
+    """One row per discharge code: its name, how many encounters, and how many were readmitted.
+
+    Rates for codes with fewer than MIN_GROUP_ROWS encounters are left out as noise.
+    """
+    frame = pd.DataFrame(
+        {"code": pd.to_numeric(X["discharge_disposition_id"]).to_numpy(), "y": np.asarray(y)}
+    )
+    total = len(frame)
+    rows = []
+    for code, part in frame.groupby("code", sort=False):
+        n = len(part)
+        rate = round(float(part["y"].mean()), 4) if n >= MIN_GROUP_ROWS else None
+        rows.append(
+            {
+                "code": int(code),
+                "name": DISCHARGE_NAMES.get(int(code), f"Code {int(code)}"),
+                "encounters": n,
+                "share": round(n / total, 4),
+                "readmission_rate": rate,
+            }
+        )
+    return sorted(rows, key=lambda r: r["encounters"], reverse=True)
+
+
 def _git_sha() -> str | None:
     if os.environ.get("GITHUB_SHA"):
         return os.environ["GITHUB_SHA"][:12]
@@ -116,6 +143,8 @@ def build_report(
 
     importance = mean_abs_shap(result.uncalibrated, result.X_test, seed=config.seed)
     fairness = slice_table(result.X_test, result.y_test, proba, result.threshold)
+    cohort = build_cohort(raw)
+    discharge = discharge_table(cohort.X, cohort.y)
     leaky = None
     if include_leaky:
         leaky = leaky_auc(
@@ -126,6 +155,7 @@ def build_report(
 
     extra = {
         "fairness": fairness,
+        "discharge_codes": discharge,
         "leaky_vs_safe": leaky,
         "top_features": [
             {"column": c, "mean_abs_shap": round(float(v), 4)}
@@ -140,6 +170,8 @@ def build_report(
         },
         "fairness": fairness,
         "min_group_rows": MIN_GROUP_ROWS,
+        "discharge": discharge,
+        "cohort_rate": round(float(cohort.y.mean()), 4),
         "leaky": leaky,
         "top_features": extra["top_features"],
         "missing": _missing_table(raw),

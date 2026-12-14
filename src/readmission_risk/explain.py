@@ -13,6 +13,20 @@ def _source_column(output_name: str, inputs: list[str]) -> str:
     return max(matches, key=len) if matches else output_name
 
 
+def combine_by_source(values: pd.DataFrame, inputs: list[str]) -> pd.Series:
+    """Mean absolute SHAP value per original column, largest first.
+
+    ``values`` holds one SHAP value per encounter and model input. A categorical column becomes
+    several one-hot inputs, so their signed values are added together for each encounter first,
+    giving that column's total effect on the prediction. Only then is the absolute value taken
+    and averaged. Averaging each one-hot input's absolute value and then adding them up would
+    rank a column higher just because it has more categories.
+    """
+    sources = [_source_column(name, inputs) for name in values.columns]
+    per_encounter = values.T.groupby(sources, sort=False).sum().T
+    return per_encounter.abs().mean().sort_values(ascending=False)
+
+
 def mean_abs_shap(
     pipeline: Pipeline, X: pd.DataFrame, max_rows: int = 2000, seed: int = 0
 ) -> pd.Series:
@@ -27,9 +41,7 @@ def mean_abs_shap(
     transformed = preprocess.transform(X)
     names = list(pipeline.named_steps["preprocess"].get_feature_names_out())
     values = shap.TreeExplainer(model).shap_values(np.asarray(transformed, dtype=float))
-    per_output = pd.Series(np.abs(values).mean(axis=0), index=names)
 
     column_transformer = pipeline.named_steps["preprocess"]
     inputs = [col for _, _, cols in column_transformer.transformers_ for col in cols]
-    grouped = per_output.groupby(lambda name: _source_column(name, inputs)).sum()
-    return grouped.sort_values(ascending=False)
+    return combine_by_source(pd.DataFrame(values, columns=names), inputs)

@@ -44,6 +44,18 @@ def main(path: str) -> int:
             f"safe one ({leaky['gap']:+.3f}); {leaky['test_rows_with_patient_in_train']:,} of its "
             f"{leaky['test_rows']:,} test encounters belong to patients it trained on."
         )
+    top = m.get("top_features")
+    if top:
+        print("\nColumns that move the prediction most (mean absolute SHAP, log-odds):\n")
+        for i, f in enumerate(top[:10], start=1):
+            print(f"{i}. `{f['column']}` {f['mean_abs_shap']}")
+    codes = m.get("discharge_codes")
+    if codes:
+        print("\n| Discharge code | Destination | Encounters | Readmitted within 30 days |")
+        print("| --- | --- | --- | --- |")
+        for r in codes:
+            rate = "n/a" if r["readmission_rate"] is None else f"{r['readmission_rate']:.1%}"
+            print(f"| {r['code']} | {r['name']} | {r['encounters']:,} | {rate} |")
     return 0
 
 

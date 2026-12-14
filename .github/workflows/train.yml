@@ -61,7 +61,7 @@ jobs:
 
       - name: Job summary
         if: always() && hashFiles('artifacts/metrics.json') != ''
-        run: uv run python scripts/metrics_summary.py artifacts/metrics.json >> "$GITHUB_STEP_SUMMARY"
+        run: uv run python scripts/metrics_summary.py artifacts/metrics.json | tee -a "$GITHUB_STEP_SUMMARY"
 
       - name: Upload metrics, model, report and model card
         if: always() && hashFiles('artifacts/metrics.json') != ''

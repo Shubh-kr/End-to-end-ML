@@ -8,11 +8,16 @@ import pandas as pd
 import pytest
 
 from readmission_risk.cohort import build_cohort
-from readmission_risk.explain import _source_column, mean_abs_shap
+from readmission_risk.explain import _source_column, combine_by_source, mean_abs_shap
 from readmission_risk.fairness import MIN_GROUP_ROWS, age_band, slice_table
 from readmission_risk.features import build_pipeline
 from readmission_risk.leaky import leaky_auc
-from readmission_risk.report import MODEL_CARD_FILENAME, REPORT_FILENAME, build_report
+from readmission_risk.report import (
+    MODEL_CARD_FILENAME,
+    REPORT_FILENAME,
+    build_report,
+    discharge_table,
+)
 from readmission_risk.train import (
     METRICS_FILENAME,
     TrainConfig,
@@ -39,6 +44,7 @@ def test_report_files_are_written(run) -> None:
         "Performance by group",
         "leakage",
         "Data checks",
+        "Where patients went after discharge",
     ):
         assert section in html
     assert html.count("data:image/png;base64,") == 4
@@ -52,6 +58,7 @@ def test_metrics_file_gains_report_numbers(run) -> None:
     assert saved["leaky_vs_safe"] == extra["leaky_vs_safe"]
     assert saved["fairness"]
     assert saved["top_features"]
+    assert saved["discharge_codes"]
     assert "test_at_threshold" in saved
 
 
@@ -103,6 +110,40 @@ def test_shap_sums_back_to_source_columns(raw_df: pd.DataFrame) -> None:
     assert not any(name.startswith("race_") for name in importance.index)
     assert (importance >= 0).all()
     assert importance.is_monotonic_decreasing
+
+
+def test_many_categories_do_not_inflate_a_column() -> None:
+    # A code column with 20 categories whose effects cancel within each encounter has no net
+    # effect, so it must rank below a numeric column with a small but real effect.
+    rng = np.random.default_rng(0)
+    signs = rng.choice([-1.0, 1.0], size=(50, 1))
+    codes = pd.DataFrame(
+        np.hstack([signs * 0.1, -signs * 0.1, np.zeros((50, 18))]),
+        columns=[f"discharge_disposition_id_{k}" for k in range(1, 21)],
+    )
+    values = codes.assign(time_in_hospital=0.05)
+    importance = combine_by_source(values, ["time_in_hospital", "discharge_disposition_id"])
+    assert importance.index[0] == "time_in_hospital"
+    assert importance["discharge_disposition_id"] == pytest.approx(0.0)
+    assert importance["time_in_hospital"] == pytest.approx(0.05)
+
+
+def test_combine_adds_signed_values_per_encounter() -> None:
+    values = pd.DataFrame({"race_A": [0.2, -0.1], "race_B": [0.1, -0.3]})
+    importance = combine_by_source(values, ["race"])
+    assert importance["race"] == pytest.approx((0.3 + 0.4) / 2)
+
+
+def test_discharge_table_names_and_hides_small_codes() -> None:
+    X = pd.DataFrame({"discharge_disposition_id": [1] * 300 + [3] * 250 + [99] * 10})
+    y = np.r_[np.zeros(270), np.ones(30), np.ones(50), np.zeros(200), np.ones(10)]
+    rows = {r["code"]: r for r in discharge_table(X, y)}
+    assert rows[1]["name"] == "Home"
+    assert rows[1]["readmission_rate"] == pytest.approx(0.1)
+    assert rows[3]["readmission_rate"] == pytest.approx(0.2)
+    assert rows[99]["name"] == "Code 99"
+    assert rows[99]["readmission_rate"] is None
+    assert list(rows) == [1, 3, 99]
 
 
 def test_source_column_prefers_longest_match() -> None:

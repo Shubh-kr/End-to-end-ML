@@ -69,8 +69,17 @@ and {{ "%.1f"|format(100 * t.precision) }}% of the flagged encounters are readmi
 </table>
 
 <h2 id="explain">What drives the predictions</h2>
-<p>Mean absolute SHAP values on up to 2,000 test encounters, with one-hot columns summed back to their source column. Larger means the column moves predictions more, in either direction. This shows association in the data, not cause.</p>
+<p>Mean absolute SHAP values on up to 2,000 test encounters. For a categorical column, the values of all its categories are added together for each encounter before the absolute value is taken, so a column with many categories is not ranked higher for that reason alone. Larger means the column moves predictions more, in either direction. This shows association in the data, not cause.</p>
 <img class="wide" alt="Bar chart of the columns with the largest mean absolute SHAP values" src="data:image/png;base64,{{ charts.shap }}">
+
+<h3 id="discharge">Where patients went after discharge</h3>
+<p><code>discharge_disposition_id</code> is a code for where the patient went, not an identifier. The model reads it as a category. Rates below are for the whole cohort, after encounters ending in death or hospice were removed. The overall 30-day readmission rate is {{ "%.1f"|format(100 * cohort_rate) }}%. Codes with fewer than {{ min_group_rows }} encounters show no rate.</p>
+<table>
+  <tr><th class="num">Code</th><th>Destination</th><th class="num">Encounters</th><th class="num">Share</th><th class="num">Readmitted within 30 days</th></tr>
+  {% for r in discharge %}
+  <tr><td class="num">{{ r.code }}</td><td>{{ r.name }}</td><td class="num">{{ "{:,}".format(r.encounters) }}</td><td class="num">{{ "%.1f"|format(100 * r.share) }}%</td><td class="num">{% if r.readmission_rate is not none %}{{ "%.1f"|format(100 * r.readmission_rate) }}%{% else %}&ndash;{% endif %}</td></tr>
+  {% endfor %}
+</table>
 
 <h2 id="fairness">Performance by group</h2>
 <p>An audit, not a fairness claim. Race is missing for some encounters and recorded by the hospitals, not self-reported. Groups under {{ min_group_rows }} test encounters are listed but not scored.</p>
