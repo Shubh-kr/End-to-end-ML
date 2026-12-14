@@ -22,6 +22,34 @@ TARGET_VALUES = ("NO", ">30", "<30")
 EXCLUDED_DISCHARGE_IDS = frozenset({11, 13, 14, 19, 20, 21})
 INVALID_GENDER = "Unknown/Invalid"
 
+# Plain names for discharge_disposition_id, after the IDs_mapping.csv file that ships with the
+# UCI download. Codes not listed here show as "Code N" in the report.
+DISCHARGE_NAMES = {
+    1: "Home",
+    2: "Another short-term hospital",
+    3: "Skilled nursing facility",
+    4: "Intermediate care facility",
+    5: "Another inpatient care institution",
+    6: "Home with home health service",
+    7: "Left against medical advice",
+    8: "Home under a home IV provider",
+    9: "Admitted as an inpatient to this hospital",
+    10: "Neonate to another hospital for aftercare",
+    12: "Still a patient or expected back for outpatient services",
+    15: "Swing bed within this hospital",
+    16: "Another institution for outpatient services",
+    17: "This institution for outpatient services",
+    18: "Not recorded",
+    22: "Rehabilitation facility",
+    23: "Long-term care hospital",
+    24: "Nursing facility certified under Medicaid only",
+    25: "Not mapped",
+    26: "Unknown or invalid",
+    27: "Federal health care facility",
+    28: "Psychiatric hospital or unit",
+    29: "Critical access hospital",
+}
+
 # About 97% missing in the source data, so it carries no usable signal.
 DROPPED_COLUMNS = ("weight",)
 
