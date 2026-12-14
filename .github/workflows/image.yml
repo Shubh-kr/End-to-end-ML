@@ -40,8 +40,14 @@ jobs:
           IMAGE: ${{ steps.names.outputs.image }}
           MODEL_TAG: ${{ steps.names.outputs.model_tag }}
           SHORT_SHA: ${{ steps.names.outputs.short_sha }}
+        # --provenance=false: by default BuildKit wraps the image in an index with an attestation
+        # manifest, and GHCR refuses that index from GITHUB_TOKEN for a new package ("denied"). A
+        # plain manifest carries the org.opencontainers.image.source label that links the package
+        # to this repository.
         run: >
           docker build
+          --provenance=false
+          --sbom=false
           --label "org.opencontainers.image.revision=${GITHUB_SHA}"
           -t "${IMAGE}:${MODEL_TAG}-${SHORT_SHA}"
           -t "${IMAGE}:${MODEL_TAG}"
