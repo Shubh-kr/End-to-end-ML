@@ -26,8 +26,8 @@
 <h1>Readmission risk: model service API</h1>
 <p class="lede">{{ spec.info.title }}, version {{ spec.info.version }}{% if model_version %}, built for model {{ model_version }}{% endif %}.
 Scores the chance that a hospital stay of a patient with diabetes ends in a readmission within 30 days.</p>
-<p class="note">A portfolio demo, not a clinical tool. There is no sign-in until Phase 4, so the service is not deployed publicly yet. Run it locally with Docker (see the README).</p>
-<nav><a href="#endpoints">Endpoints</a><a href="#fields">Request fields</a><a href="#example">Example</a><a href="openapi.json">openapi.json</a><a href="../">Run report</a></nav>
+<p class="note">A portfolio demo, not a clinical tool. The scoring endpoints need a token from the auth service; the live demo comes in Phase 7. Run it locally with Docker (see the README).</p>
+<nav><a href="#endpoints">Endpoints</a><a href="#sign-in">Sign-in</a><a href="#fields">Request fields</a><a href="#example">Example</a><a href="openapi.json">openapi.json</a><a href="../">Run report</a></nav>
 
 <h2 id="endpoints">Endpoints</h2>
 <table>
@@ -38,6 +38,12 @@ Scores the chance that a hospital stay of a patient with diabetes ends in a read
 </table>
 <p class="muted"><code>/predict/batch</code> takes <code>{"encounters": [...]}</code> with 1 to {{ max_batch }} encounters.
 Bad input gets a 422 that names every field at fault. A body that is not JSON gets a 400.</p>
+
+<h2 id="sign-in">Sign-in</h2>
+<p class="muted"><code>/predict</code>, <code>/predict/batch</code> and <code>/explain</code> need a bearer token with the
+<code>predict</code> scope. Get one from the auth service's <code>POST /token</code> with a demo user name and password;
+it lasts {{ token_minutes }} minutes. No token, or an expired or tampered one, gets a 401; a token without the scope gets a 403.
+Each address may make {{ rate_limit }} calls to the model service; more get a 429.</p>
 
 <h2 id="fields">Request fields</h2>
 <p class="muted">The names match the columns of the UCI table, so a row of the source data can be sent as is
@@ -50,7 +56,10 @@ after dropping <code>encounter_id</code>, <code>patient_nbr</code> and <code>rea
 </table>
 
 <h2 id="example">Example</h2>
-<pre>curl -s -X POST http://127.0.0.1:8000/explain \
+<pre>TOKEN=$(curl -s -X POST http://127.0.0.1:8001/token \
+  --data-urlencode username=demo --data-urlencode "password=$DEMO_PASSWORD" | jq -r .access_token)
+curl -s -X POST http://127.0.0.1:8000/explain \
+  -H "Authorization: Bearer $TOKEN" \
   -H 'Content-Type: application/json' \
   -d @encounter.json</pre>
 <p class="muted"><code>encounter.json</code>:</p>

@@ -30,3 +30,7 @@ reports/
 .idea/
 .DS_Store
 repro-*/
+
+# Signing keys and other local secrets
+secrets/
+*.pem

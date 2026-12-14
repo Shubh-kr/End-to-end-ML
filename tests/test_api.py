@@ -15,7 +15,7 @@ from readmission_risk.api.service import ModelService, encounters_frame
 from readmission_risk.api.settings import Settings
 from readmission_risk.config import FEATURE_COLUMNS
 from readmission_risk.train import METRICS_FILENAME, MODEL_FILENAME
-from tests.api_helpers import EXAMPLE, load_service, train_small
+from tests.api_helpers import EXAMPLE, bearer, load_service, mint, secured_app, train_small
 
 
 @pytest.fixture(scope="module")
@@ -30,7 +30,8 @@ def service(model_dir: Path) -> ModelService:
 
 @pytest.fixture(scope="module")
 def client(service: ModelService):
-    with TestClient(create_app(Settings(explain_top_k=5), service=service)) as test_client:
+    app = secured_app(service, explain_top_k=5)
+    with TestClient(app, headers=bearer(mint())) as test_client:
         yield test_client
 
 
@@ -141,18 +142,21 @@ def test_settings_come_from_the_environment(monkeypatch, model_dir: Path) -> Non
     monkeypatch.setenv("MODEL_PATH", str(model_dir / MODEL_FILENAME))
     monkeypatch.setenv("METRICS_PATH", str(model_dir / METRICS_FILENAME))
     monkeypatch.setenv("MODEL_VERSION", "v9.9.9-model")
+    monkeypatch.setenv("AUTH_DISABLED", "true")
     with TestClient(create_app()) as test_client:
         assert test_client.get("/health").json()["model_version"] == "v9.9.9-model"
 
 
 def test_service_refuses_a_missing_model(tmp_path: Path) -> None:
-    settings = Settings(model_path=tmp_path / "nope.skops", metrics_path=tmp_path / "nope.json")
+    settings = Settings(
+        model_path=tmp_path / "nope.skops", metrics_path=tmp_path / "nope.json", auth_disabled=True
+    )
     with pytest.raises(FileNotFoundError), TestClient(create_app(settings)):
         pass
 
 
 def test_openapi_lists_every_endpoint() -> None:
-    paths = create_app(Settings()).openapi()["paths"]
+    paths = create_app(Settings(auth_disabled=True)).openapi()["paths"]
     assert set(paths) == {"/health", "/model", "/predict", "/predict/batch", "/explain"}
 
 

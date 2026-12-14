@@ -22,6 +22,8 @@ readmission-risk = "readmission_risk.cli:main"
 api = [
     "fastapi>=0.168.0",
     "pydantic-settings>=2.16.4",
+    "pyjwt[crypto]>=2.15.1",
+    "slowapi>=0.1.10",
     "uvicorn>=0.56.0",
 ]
 train = [
@@ -35,6 +37,7 @@ train = [
 ]
 dev = [
     "httpx>=0.29.0",
+    "readmission-auth",
     "pre-commit>=4",
     "pytest>=8",
     "ruff>=0.14",
@@ -46,6 +49,13 @@ dev = [
 # the project and the api group (see Dockerfile).
 default-groups = ["dev", "train", "api"]
 
+[tool.uv.workspace]
+# The auth service is its own package (services/auth), so its image stays small.
+members = ["services/auth"]
+
+[tool.uv.sources]
+readmission-auth = { workspace = true }
+
 [build-system]
 requires = ["hatchling"]
 build-backend = "hatchling.build"
@@ -56,7 +66,7 @@ packages = ["src/readmission_risk"]
 [tool.ruff]
 line-length = 100
 target-version = "py312"
-src = ["src", "tests"]
+src = ["src", "services/auth/src", "tests"]
 extend-exclude = ["legacy"]
 
 [tool.ruff.lint]
@@ -64,8 +74,12 @@ select = ["E", "F", "W", "I", "B", "UP", "SIM", "N", "S", "PT", "RUF"]
 # N803/N806: X for feature matrices is the scikit-learn convention.
 ignore = ["N803", "N806"]
 
+[tool.ruff.lint.isort]
+known-first-party = ["readmission_risk", "readmission_auth"]
+
 [tool.ruff.lint.per-file-ignores]
-"tests/**" = ["S101"]
+# S105/S106: tests use made-up passwords and token values.
+"tests/**" = ["S101", "S105", "S106"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
