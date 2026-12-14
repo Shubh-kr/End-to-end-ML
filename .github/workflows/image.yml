@@ -1,0 +1,72 @@
+name: Publish model service image
+
+# Run by hand from the Actions tab, on main only. Builds the model service image with the model
+# release pinned in the Dockerfile and pushes it to GitHub Container Registry as
+# ghcr.io/<owner>/readmission-risk-api. A new package starts private; make it public from the
+# package's settings page if you want others to pull it.
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: model-image
+  cancel-in-progress: false
+
+jobs:
+  publish:
+    name: Build, check and push
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - uses: actions/checkout@v7
+      - name: Work out the image name and tags
+        id: names
+        run: |
+          owner="${GITHUB_REPOSITORY_OWNER,,}"
+          model_tag="$(sed -n 's/^ARG MODEL_TAG=//p' Dockerfile | head -1)"
+          [[ "$model_tag" =~ ^v[0-9]+\.[0-9]+\.[0-9]+(-[a-z0-9.]+)?$ ]] || { echo "Bad model tag: $model_tag"; exit 1; }
+          echo "image=ghcr.io/${owner}/readmission-risk-api" >> "$GITHUB_OUTPUT"
+          echo "model_tag=${model_tag}" >> "$GITHUB_OUTPUT"
+          echo "short_sha=${GITHUB_SHA::7}" >> "$GITHUB_OUTPUT"
+      - name: Build
+        env:
+          IMAGE: ${{ steps.names.outputs.image }}
+          MODEL_TAG: ${{ steps.names.outputs.model_tag }}
+          SHORT_SHA: ${{ steps.names.outputs.short_sha }}
+        run: >
+          docker build
+          --label "org.opencontainers.image.revision=${GITHUB_SHA}"
+          -t "${IMAGE}:${MODEL_TAG}-${SHORT_SHA}"
+          -t "${IMAGE}:${MODEL_TAG}"
+          -t "${IMAGE}:latest" .
+      - name: Smoke test before pushing
+        env:
+          IMAGE: ${{ steps.names.outputs.image }}
+          MODEL_TAG: ${{ steps.names.outputs.model_tag }}
+        run: |
+          docker run -d --name model-service -p 8000:8000 "${IMAGE}:${MODEL_TAG}"
+          python3 scripts/smoke_image.py http://127.0.0.1:8000
+      - name: Push to GHCR
+        env:
+          IMAGE: ${{ steps.names.outputs.image }}
+          MODEL_TAG: ${{ steps.names.outputs.model_tag }}
+          SHORT_SHA: ${{ steps.names.outputs.short_sha }}
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          echo "$GH_TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
+          docker push "${IMAGE}:${MODEL_TAG}-${SHORT_SHA}"
+          docker push "${IMAGE}:${MODEL_TAG}"
+          docker push "${IMAGE}:latest"
+          docker logout ghcr.io
+          {
+            echo "Pushed \`${IMAGE}:${MODEL_TAG}-${SHORT_SHA}\` (also tagged \`${MODEL_TAG}\` and \`latest\`)."
+            echo
+            echo "Run it with: \`docker run -p 8000:8000 ${IMAGE}:${MODEL_TAG}\`"
+          } >> "$GITHUB_STEP_SUMMARY"

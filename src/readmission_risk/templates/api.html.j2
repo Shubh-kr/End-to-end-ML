@@ -1,0 +1,62 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Readmission risk: model service API</title>
+<style>
+  :root { --ink:#1d2430; --muted:#5b6472; --line:#e3e6ea; --accent:#2a6fdb; --warn:#a15c00; }
+  body { font: 15px/1.55 -apple-system, "Segoe UI", Roboto, Helvetica, Arial, sans-serif; color: var(--ink); margin: 0; background: #fafbfc; }
+  main { max-width: 980px; margin: 0 auto; padding: 32px 20px 64px; }
+  h1 { font-size: 28px; margin: 0 0 4px; }
+  h2 { font-size: 20px; margin: 40px 0 8px; padding-top: 8px; border-top: 1px solid var(--line); }
+  p.lede, .muted { color: var(--muted); }
+  .note { background: #fff7e6; border: 1px solid #f3d9a4; color: var(--warn); padding: 10px 14px; border-radius: 6px; }
+  table { border-collapse: collapse; width: 100%; margin: 10px 0 4px; background: #fff; }
+  th, td { text-align: left; padding: 7px 10px; border-bottom: 1px solid var(--line); vertical-align: top; }
+  th { font-weight: 600; background: #f3f5f7; }
+  code, pre { background: #eef1f4; border-radius: 4px; }
+  code { padding: 1px 5px; }
+  pre { padding: 12px 14px; overflow-x: auto; font-size: 13px; }
+  nav a { margin-right: 14px; color: var(--accent); text-decoration: none; }
+</style>
+</head>
+<body>
+<main>
+<h1>Readmission risk: model service API</h1>
+<p class="lede">{{ spec.info.title }}, version {{ spec.info.version }}{% if model_version %}, built for model {{ model_version }}{% endif %}.
+Scores the chance that a hospital stay of a patient with diabetes ends in a readmission within 30 days.</p>
+<p class="note">A portfolio demo, not a clinical tool. There is no sign-in until Phase 4, so the service is not deployed publicly yet. Run it locally with Docker (see the README).</p>
+<nav><a href="#endpoints">Endpoints</a><a href="#fields">Request fields</a><a href="#example">Example</a><a href="openapi.json">openapi.json</a><a href="../">Run report</a></nav>
+
+<h2 id="endpoints">Endpoints</h2>
+<table>
+<tr><th>Method</th><th>Path</th><th>What it does</th></tr>
+{% for e in endpoints %}
+<tr><td><code>{{ e.method }}</code></td><td><code>{{ e.path }}</code></td><td>{{ e.description or e.summary }}</td></tr>
+{% endfor %}
+</table>
+<p class="muted"><code>/predict/batch</code> takes <code>{"encounters": [...]}</code> with 1 to {{ max_batch }} encounters.
+Bad input gets a 422 that names every field at fault. A body that is not JSON gets a 400.</p>
+
+<h2 id="fields">Request fields</h2>
+<p class="muted">The names match the columns of the UCI table, so a row of the source data can be sent as is
+after dropping <code>encounter_id</code>, <code>patient_nbr</code> and <code>readmitted</code>. Unknown fields are refused.</p>
+<table>
+<tr><th>Field</th><th>Required</th><th>Allowed</th><th>Default</th><th>Meaning</th></tr>
+{% for f in fields %}
+<tr><td><code>{{ f.name }}</code></td><td>{{ "yes" if f.required else "no" }}</td><td>{{ f.allowed }}</td><td>{% if not f.required %}{{ f.default if f.default is not none else "null" }}{% endif %}</td><td>{{ f.description }}</td></tr>
+{% endfor %}
+</table>
+
+<h2 id="example">Example</h2>
+<pre>curl -s -X POST http://127.0.0.1:8000/explain \
+  -H 'Content-Type: application/json' \
+  -d @encounter.json</pre>
+<p class="muted"><code>encounter.json</code>:</p>
+<pre>{{ example }}</pre>
+<p class="muted"><code>/explain</code> returns the score, whether it passes the decision threshold, and the features that moved it most,
+as SHAP values in log-odds of the model before calibration. Positive values raise the risk.</p>
+</main>
+</body>
+</html>

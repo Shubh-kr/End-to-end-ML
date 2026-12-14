@@ -1,7 +1,8 @@
 name: Release model and report
 
 # Run by hand from the Actions tab, on main only. It trains on the full UCI data, publishes the
-# run report to GitHub Pages, and attaches the model, its card and metrics to a GitHub Release.
+# run report and the API reference page to GitHub Pages, and attaches the model, its card and
+# metrics to a GitHub Release.
 # GitHub Pages must be set to "GitHub Actions" in the repository settings first.
 
 on:
@@ -60,6 +61,7 @@ jobs:
           mkdir -p site
           cp artifacts/report.html site/index.html
           cp artifacts/model_card.md artifacts/metrics.json site/
+          uv run readmission-risk api-docs --out site/api --model-version "$TAG"
           touch site/.nojekyll
       - uses: actions/upload-pages-artifact@v3
         with:

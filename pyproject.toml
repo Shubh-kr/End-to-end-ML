@@ -5,30 +5,46 @@ description = "Leakage-safe hospital readmission risk model with a report per ru
 readme = "README.md"
 requires-python = ">=3.12,<3.14"
 authors = [{ name = "Shubham Kumar" }]
+# Only what loading, scoring and explaining a saved model needs. Training and the API add their
+# own groups below, so the model service image stays small.
 dependencies = [
-    "jinja2>=3.1",
-    "matplotlib>=3.9",
-    "mlflow>=3",
     "numpy>=2",
-    "optuna>=4",
     "pandas>=3",
-    "pandera>=0.30",
-    "pyarrow>=20",
     "scikit-learn>=1.9",
     "shap>=0.46",
     "skops>=0.13",
-    "ucimlrepo>=0.0.7",
 ]
 
 [project.scripts]
 readmission-risk = "readmission_risk.cli:main"
 
 [dependency-groups]
+api = [
+    "fastapi>=0.168.0",
+    "pydantic-settings>=2.16.4",
+    "uvicorn>=0.56.0",
+]
+train = [
+    "jinja2>=3.1",
+    "matplotlib>=3.9",
+    "mlflow>=3",
+    "optuna>=4",
+    "pandera>=0.30",
+    "pyarrow>=20",
+    "ucimlrepo>=0.0.7",
+]
 dev = [
+    "httpx>=0.29.0",
     "pre-commit>=4",
     "pytest>=8",
     "ruff>=0.14",
+    "schemathesis>=4.36.1",
 ]
+
+[tool.uv]
+# `uv sync` installs everything for development and CI. The model service image installs only
+# the project and the api group (see Dockerfile).
+default-groups = ["dev", "train", "api"]
 
 [build-system]
 requires = ["hatchling"]
