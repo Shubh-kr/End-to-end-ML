@@ -1,0 +1,37 @@
+"""Print a Markdown summary of a metrics.json file, for the GitHub Actions job summary."""
+
+from __future__ import annotations
+
+import json
+import sys
+from pathlib import Path
+
+
+def main(path: str) -> int:
+    m = json.loads(Path(path).read_text())
+    rows = [
+        ("ROC AUC", "roc_auc"),
+        ("Average precision", "average_precision"),
+        ("Brier score", "brier"),
+        ("Log loss", "log_loss"),
+    ]
+    print("## Readmission model: held-out test set\n")
+    print("| Metric | Gradient boosting (calibrated) | Logistic regression baseline |")
+    print("| --- | --- | --- |")
+    for label, key in rows:
+        print(f"| {label} | {m['test'][key]} | {m['baseline']['test'][key]} |")
+    print(
+        f"\nCV ROC AUC on the fit split: gradient boosting {m['model']['cv_roc_auc']}, "
+        f"baseline {m['baseline']['cv_roc_auc']}."
+    )
+    s, c = m["splits"], m["cohort"]
+    print(
+        f"\nCohort: {c['rows_cohort']} encounters from {c['patients_cohort']} patients "
+        f"({c['rows_raw']} raw). Test set: {s['test_rows']} encounters, "
+        f"{s['test_positive_rate']:.1%} readmitted within 30 days."
+    )
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main(sys.argv[1]))

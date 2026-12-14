@@ -5,7 +5,7 @@ This folder holds the original March 2024 code, unchanged except for file names:
 - `pipeline_2024.py` (was `pipeline.py`): an Iris classification pipeline.
 - `requirements_2024.txt` (was `requirements.txt`).
 
-The same state is tagged `v0-2024-iris`.
+The same state is in the git history before the rebuild began.
 
 It is not part of the rebuild and is not run, linted or tested. Read as written, it would stop before
 training: `self.col_name` and `self.random_state` don't match the attributes set in `__init__`,

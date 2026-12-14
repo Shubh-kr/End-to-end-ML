@@ -5,8 +5,11 @@ below is one branch and one pull request.
 
 ## Decisions
 - **Dataset:** UCI [Diabetes 130-US Hospitals 1999-2008](https://archive.ics.uci.edu/dataset/296/diabetes+130-us-hospitals+for-years+1999-2008)
-  (101,766 encounters, CC BY 4.0). Target: readmitted within 30 days.
-- **Repo name:** `readmission-risk-ml` (the owner renames it in GitHub settings; GitHub redirects old links).
+  (101,766 encounters, CC BY 4.0). Target: readmitted within 30 days. Decided 13 Dec 2026: UCI now;
+  MIMIC-IV may come later as an optional Phase 8, trained only on the owner's own computer, because
+  its PhysioNet data use agreement bars sending the data to online services such as GitHub Actions
+  or AI assistants.
+- **Repo name:** `readmission-risk-ml`. The owner renamed it on 13 Dec 2026; GitHub redirects old links.
 - **Hosting:** free Render web services for the live demo, GitHub Pages for run and drift reports.
 - **Cost:** zero. No paid services.
 
@@ -60,7 +63,7 @@ with that pinned version. skops is used instead of pickle because loading a pick
 ## Phases
 | Phase | Evenings | Work | Visible on GitHub when done |
 | --- | --- | --- | --- |
-| 0. Reset and scaffold | 1-2 | Tag `v0-2024-iris`, move old code to `legacy/`, uv project with src layout, ruff, pytest, pre-commit with gitleaks, CI, README with roadmap, this plan and `CLAUDE.md` | Green CI badge, roadmap in README |
+| 0. Reset and scaffold | 1-2 | Move old code to `legacy/`, uv project with src layout, ruff, pytest, pre-commit with gitleaks, CI, README with roadmap, this plan and `CLAUDE.md` | Green CI badge, roadmap in README |
 | 1. Data and leakage-safe training | 3-4 | Download and schema checks, cohort rules, patient-grouped split, one Pipeline, baseline vs gradient boosting, small Optuna search, calibration, MLflow logging, leakage tests | Tests in CI, metrics table in README |
 | 2. Run report and model release | 2-3 | HTML report per run (metrics, PR and calibration curves, confusion matrix at the chosen threshold, SHAP, fairness slices, leaky-vs-safe comparison, data checks, run details); manual train workflow publishes the report to Pages and the model plus model card to a Release | Live report link, Release `v1.0.0-model` |
 | 3. Model service | 2 | FastAPI service, request model from the schema, predict/batch/explain/model/health, Dockerfile, unit and Schemathesis tests | API docs page, image on GHCR |
@@ -70,6 +73,9 @@ with that pinned version. skops is used instead of pickle because loading a pick
 | 7. Deploy and monitoring | 2-3 | `render.yaml` for three free services; weekly Action that scores a held-out batch and publishes an Evidently drift report to Pages; final README (problem, results, architecture, promised in 2024 vs built now, limits) | Live demo link, drift report link |
 
 Total: 15 to 21 evenings. Phase 7 needs a Render account, which the owner opens.
+
+The planned `v0-2024-iris` tag was skipped: this setup can't push tags. The 2024 code stays in
+`legacy/` and in the git history.
 
 ## Risks
 - Readmission is hard to predict; lead with leakage handling, calibration and the gain over a baseline.

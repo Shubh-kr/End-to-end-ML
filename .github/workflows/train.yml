@@ -1,0 +1,74 @@
+name: Train
+
+on:
+  workflow_dispatch:
+    inputs:
+      trials:
+        description: Optuna trials for the full run
+        default: "25"
+  pull_request:
+    paths:
+      - "src/**"
+      - "scripts/**"
+      - "pyproject.toml"
+      - "uv.lock"
+      - ".github/workflows/train.yml"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: train-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  train:
+    name: Train on UCI data
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    env:
+      MLFLOW_TRACKING_URI: sqlite:///artifacts/mlflow.db
+      MLFLOW_DISABLE_AGENT_HINT: "1"
+      TRIALS: ${{ github.event.inputs.trials || '25' }}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: astral-sh/setup-uv@v10.4.2
+        with:
+          enable-cache: true
+      - name: Install Python and dependencies
+        run: uv sync --locked
+
+      - name: Restore cached dataset
+        id: data-cache
+        uses: actions/cache@v4
+        with:
+          path: data/raw
+          key: uci-296-v1
+      - name: Download dataset
+        if: steps.data-cache.outputs.cache-hit != 'true'
+        run: uv run readmission-risk download
+
+      - name: Reproducibility check (5% of patients, trained twice)
+        run: |
+          uv run readmission-risk train --sample 0.05 --trials 3 --seed 42 --out repro-a --no-mlflow
+          uv run readmission-risk train --sample 0.05 --trials 3 --seed 42 --out repro-b --no-mlflow
+          uv run python scripts/compare_metrics.py repro-a/metrics.json repro-b/metrics.json
+
+      - name: Full training run
+        run: |
+          mkdir -p artifacts
+          uv run readmission-risk train --trials "$TRIALS" --cv-folds 3 --seed 42 --out artifacts --gate
+
+      - name: Job summary
+        if: always() && hashFiles('artifacts/metrics.json') != ''
+        run: uv run python scripts/metrics_summary.py artifacts/metrics.json >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Upload metrics and model
+        if: always() && hashFiles('artifacts/metrics.json') != ''
+        uses: actions/upload-artifact@v4
+        with:
+          name: training-run
+          path: |
+            artifacts/metrics.json
+            artifacts/model.skops
+          retention-days: 30
