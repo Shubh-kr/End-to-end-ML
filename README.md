@@ -12,13 +12,16 @@ container.
 It uses the UCI [Diabetes 130-US Hospitals 1999-2008](https://archive.ics.uci.edu/dataset/296/diabetes+130-us-hospitals+for-years+1999-2008)
 dataset (CC BY 4.0) to predict readmission within 30 days. It is a demo, not a clinical tool.
 
+**Latest run report:** [shubh-kr.github.io/readmission-risk-ml](https://shubh-kr.github.io/readmission-risk-ml/).
+The model, its card and metrics are on the [Releases](https://github.com/Shubh-kr/readmission-risk-ml/releases) page.
+
 ## Roadmap
 
 | Phase | What it adds | Status |
 | --- | --- | --- |
 | 0 | Project scaffold, CI, secret scanning, plan | Done |
 | 1 | Data checks and a leakage-safe training pipeline | Done |
-| 2 | HTML report for every run, model release | In review |
+| 2 | HTML report for every run, model release | Done |
 | 3 | Model API service | Planned |
 | 4 | Sign-in service and security | Planned |
 | 5 | Web app | Planned |
@@ -119,7 +122,12 @@ Every training run writes `artifacts/report.html`, a single self-contained page,
 
 The Train workflow attaches the report to each run. The Release workflow, started by hand on
 `main`, publishes the report to GitHub Pages and attaches the model, card and metrics to a GitHub
-Release.
+Release. The latest published report is at
+[shubh-kr.github.io/readmission-risk-ml](https://shubh-kr.github.io/readmission-risk-ml/).
+
+To republish after a change, start a new run with **Run workflow** and a new tag, such as
+`v1.0.2-model`. Re-running an old run rebuilds that run's commit and reuses its tag, so the release
+step fails.
 
 ## The 2024 version
 
