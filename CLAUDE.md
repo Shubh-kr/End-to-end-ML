@@ -23,5 +23,7 @@ This repo is being rebuilt phase by phase from `docs/PLAN.md`. Read that file be
 
 ## Layout
 - `src/readmission_risk/`: package code. `tests/`: pytest. `docs/`: plan and design notes.
+- `services/auth/`: the auth service, its own uv workspace package (`readmission-auth`) and image,
+  so it carries no scientific libraries. `uv sync` installs it for tests.
 - `legacy/`: the 2024 Iris code, kept for history only. Don't edit, lint or import it.
 - `data/`, `mlruns/`, `artifacts/`, `reports/` are build outputs and stay out of git.

@@ -1,7 +1,8 @@
-name: Publish model service image
+name: Publish service images
 
-# Run by hand from the Actions tab, on main only. Builds the model service image with the model
-# release pinned in the Dockerfile and pushes it to GitHub Container Registry as
+# Run by hand from the Actions tab, on main only. Builds the auth service image and the model
+# service image (with the model release pinned in the Dockerfile), checks them together, and pushes
+# both to GitHub Container Registry as ghcr.io/<owner>/readmission-risk-auth and
 # ghcr.io/<owner>/readmission-risk-api. A new package starts private; make it public from the
 # package's settings page if you want others to pull it.
 
@@ -12,7 +13,7 @@ permissions:
   contents: read
 
 concurrency:
-  group: model-image
+  group: service-images
   cancel-in-progress: false
 
 jobs:
@@ -26,24 +27,37 @@ jobs:
       packages: write
     steps:
       - uses: actions/checkout@v7
-      - name: Work out the image name and tags
+      - name: Work out the image names and tags
         id: names
         run: |
           owner="${GITHUB_REPOSITORY_OWNER,,}"
           model_tag="$(sed -n 's/^ARG MODEL_TAG=//p' Dockerfile | head -1)"
           [[ "$model_tag" =~ ^v[0-9]+\.[0-9]+\.[0-9]+(-[a-z0-9.]+)?$ ]] || { echo "Bad model tag: $model_tag"; exit 1; }
           echo "image=ghcr.io/${owner}/readmission-risk-api" >> "$GITHUB_OUTPUT"
+          echo "auth_image=ghcr.io/${owner}/readmission-risk-auth" >> "$GITHUB_OUTPUT"
           echo "model_tag=${model_tag}" >> "$GITHUB_OUTPUT"
           echo "short_sha=${GITHUB_SHA::7}" >> "$GITHUB_OUTPUT"
-      - name: Build
+      # --provenance=false: by default BuildKit wraps each image in an index with an attestation
+      # manifest, and GHCR refuses that index from GITHUB_TOKEN for a new package ("denied"). A
+      # plain manifest carries the org.opencontainers.image.source label that links the package
+      # to this repository.
+      - name: Build the auth service image
+        env:
+          AUTH_IMAGE: ${{ steps.names.outputs.auth_image }}
+          SHORT_SHA: ${{ steps.names.outputs.short_sha }}
+        run: >
+          docker build
+          --provenance=false
+          --sbom=false
+          --label "org.opencontainers.image.revision=${GITHUB_SHA}"
+          -f services/auth/Dockerfile
+          -t "${AUTH_IMAGE}:${SHORT_SHA}"
+          -t "${AUTH_IMAGE}:latest" .
+      - name: Build the model service image
         env:
           IMAGE: ${{ steps.names.outputs.image }}
           MODEL_TAG: ${{ steps.names.outputs.model_tag }}
           SHORT_SHA: ${{ steps.names.outputs.short_sha }}
-        # --provenance=false: by default BuildKit wraps the image in an index with an attestation
-        # manifest, and GHCR refuses that index from GITHUB_TOKEN for a new package ("denied"). A
-        # plain manifest carries the org.opencontainers.image.source label that links the package
-        # to this repository.
         run: >
           docker build
           --provenance=false
@@ -52,27 +66,31 @@ jobs:
           -t "${IMAGE}:${MODEL_TAG}-${SHORT_SHA}"
           -t "${IMAGE}:${MODEL_TAG}"
           -t "${IMAGE}:latest" .
-      - name: Smoke test before pushing
+      - name: Smoke test both images before pushing
         env:
+          AUTH_IMAGE: ${{ steps.names.outputs.auth_image }}
           IMAGE: ${{ steps.names.outputs.image }}
+          SHORT_SHA: ${{ steps.names.outputs.short_sha }}
           MODEL_TAG: ${{ steps.names.outputs.model_tag }}
-        run: |
-          docker run -d --name model-service -p 8000:8000 "${IMAGE}:${MODEL_TAG}"
-          python3 scripts/smoke_image.py http://127.0.0.1:8000
+        run: scripts/smoke_stack.sh "${AUTH_IMAGE}:${SHORT_SHA}" "${IMAGE}:${MODEL_TAG}"
       - name: Push to GHCR
         env:
+          AUTH_IMAGE: ${{ steps.names.outputs.auth_image }}
           IMAGE: ${{ steps.names.outputs.image }}
           MODEL_TAG: ${{ steps.names.outputs.model_tag }}
           SHORT_SHA: ${{ steps.names.outputs.short_sha }}
           GH_TOKEN: ${{ github.token }}
         run: |
           echo "$GH_TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
+          docker push "${AUTH_IMAGE}:${SHORT_SHA}"
+          docker push "${AUTH_IMAGE}:latest"
           docker push "${IMAGE}:${MODEL_TAG}-${SHORT_SHA}"
           docker push "${IMAGE}:${MODEL_TAG}"
           docker push "${IMAGE}:latest"
           docker logout ghcr.io
           {
-            echo "Pushed \`${IMAGE}:${MODEL_TAG}-${SHORT_SHA}\` (also tagged \`${MODEL_TAG}\` and \`latest\`)."
+            echo "Pushed \`${AUTH_IMAGE}:${SHORT_SHA}\` (also \`latest\`)."
+            echo "Pushed \`${IMAGE}:${MODEL_TAG}-${SHORT_SHA}\` (also \`${MODEL_TAG}\` and \`latest\`)."
             echo
-            echo "Run it with: \`docker run -p 8000:8000 ${IMAGE}:${MODEL_TAG}\`"
+            echo "Both need settings at run time; see SECURITY.md."
           } >> "$GITHUB_STEP_SUMMARY"

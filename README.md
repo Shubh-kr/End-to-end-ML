@@ -23,7 +23,7 @@ The model, its card and metrics are on the [Releases](https://github.com/Shubh-k
 | 1 | Data checks and a leakage-safe training pipeline | Done |
 | 2 | HTML report for every run, model release | Done |
 | 3 | Model API service | Done |
-| 4 | Sign-in service and security | Planned |
+| 4 | Sign-in service and security | In review |
 | 5 | Web app | Planned |
 | 6 | Docker Compose and integration tests | Planned |
 | 7 | Live demo and drift monitoring | Planned |
@@ -149,29 +149,52 @@ never saw. Unit tests cover the endpoints and validation, and
 [Schemathesis](https://schemathesis.readthedocs.io/) generates requests from the OpenAPI schema to
 check every answer against it.
 
-**There is no sign-in yet.** Phase 4 adds tokens, so don't expose the service publicly before then.
+The three scoring endpoints need a token from the auth service (next section). `/health` and
+`/model` are open.
 
-Run it from the Docker image, which pins model `v1.0.1-model` and checks the file's SHA-256 at
-build time:
+The Docker image pins model `v1.0.1-model` and checks the file's SHA-256 at build time. It needs
+the auth service's key address to start, so the quickest way to see both running is the smoke
+script CI uses. It starts both images with a throwaway key and user, then signs in, scores and
+explains:
 
 ```bash
+docker build -f services/auth/Dockerfile -t readmission-risk-auth .
 docker build -t readmission-risk-api .
-docker run -p 8000:8000 readmission-risk-api
-# interactive docs at http://127.0.0.1:8000/docs
-python3 scripts/smoke_image.py http://127.0.0.1:8000
+scripts/smoke_stack.sh readmission-risk-auth readmission-risk-api
+# interactive docs at http://127.0.0.1:8000/docs and http://127.0.0.1:8001/docs
 ```
 
-Or run it from a local training run with `uv run python -m readmission_risk.api` (reads
-`artifacts/model.skops` and `artifacts/metrics.json` by default; see `.env.example`).
+Or run it from a local training run with
+`AUTH_DISABLED=true uv run python -m readmission_risk.api` (reads `artifacts/model.skops` and
+`artifacts/metrics.json` by default; see `.env.example`). Docker Compose comes in Phase 6.
 
 The image installs only the package and the API's dependencies, not the training libraries, and
-runs as a non-root user. CI builds it and runs the smoke check on every pull request. The
-**Publish model service image** workflow, started by hand on `main`, pushes it to GitHub Container
-Registry as `ghcr.io/shubh-kr/readmission-risk-api`. The Release workflow also publishes a static
-API reference page next to the run report, at `/api/` on the Pages site.
+runs as a non-root user. The **Publish service images** workflow, started by hand on `main`, pushes
+both images to GitHub Container Registry as `ghcr.io/shubh-kr/readmission-risk-api` and
+`ghcr.io/shubh-kr/readmission-risk-auth`. The Release workflow also publishes a static API
+reference page next to the run report, at `/api/` on the Pages site.
 
 To serve a newer model, release it first, then change `MODEL_TAG`, `MODEL_SHA256` and
 `METRICS_SHA256` in the `Dockerfile` (the hashes are on the release's assets) in a pull request.
+
+## Sign-in and security
+
+The auth service (`services/auth`, its own small package and image) signs in demo users and issues
+15-minute tokens. The model service checks them with the auth service's public key.
+
+| Part | What it does |
+| --- | --- |
+| `POST /token` | Checks a user name and password against an Argon2id hash and returns a JWT signed with Ed25519, with the `predict` scope |
+| `GET /.well-known/jwks.json` | Publishes the public key; the model service caches it |
+| Token checks | Missing, expired, tampered or foreign tokens get a 401; a token without the `predict` scope gets a 403 |
+| Rate limits | 5 sign-ins a minute and 60 model calls a minute per address (429 after that) |
+| Settings | Environment only: signing key, demo users' hashes, key address, CORS origins. Nothing secret is in the repo or the images |
+
+`uv run readmission-auth gen-key` makes a signing key and `uv run readmission-auth hash-password`
+hashes a demo password. [SECURITY.md](SECURITY.md) has the setup steps, every check and its
+answer, and the known limits. The tests in `tests/test_api_security.py` and
+`tests/test_auth_service.py` cover each case, and CI signs in and scores across the two built
+images on every pull request.
 
 ## The 2024 version
 

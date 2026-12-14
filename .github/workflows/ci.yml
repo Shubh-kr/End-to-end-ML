@@ -38,18 +38,20 @@ jobs:
           docker run --rm -v "${{ github.workspace }}:/repo"
           ghcr.io/gitleaks/gitleaks:v8.30.1 git /repo --redact --verbose
 
-  model-image:
-    name: Model service image
+  service-images:
+    name: Service images
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@v7
-      - name: Build the image (not pushed)
+      - name: Build the auth service image (not pushed)
+        run: docker build -f services/auth/Dockerfile -t readmission-risk-auth:ci .
+      - name: Build the model service image (not pushed)
         run: docker build -t readmission-risk-api:ci .
-      - name: Start the container
-        run: docker run -d --name model-service -p 8000:8000 readmission-risk-api:ci
-      - name: Smoke test
-        run: python3 scripts/smoke_image.py http://127.0.0.1:8000
+      - name: Sign in, score and explain across both containers
+        run: scripts/smoke_stack.sh readmission-risk-auth:ci readmission-risk-api:ci
       - name: Container logs
         if: always()
-        run: docker logs model-service
+        run: |
+          docker logs smoke-auth || true
+          docker logs smoke-model || true

@@ -1,0 +1,26 @@
+[project]
+name = "readmission-auth"
+version = "0.1.0"
+description = "Sign-in service for readmission-risk-ml: checks demo users' passwords and issues short-lived signed tokens."
+requires-python = ">=3.12,<3.14"
+authors = [{ name = "Shubham Kumar" }]
+# Its own package so the auth image carries none of the model service's scientific libraries.
+dependencies = [
+    "fastapi>=0.168.0",
+    "pwdlib[argon2]>=0.4.2",
+    "pydantic-settings>=2.16.4",
+    "pyjwt[crypto]>=2.15.1",
+    "python-multipart>=0.0.34",
+    "slowapi>=0.1.10",
+    "uvicorn>=0.56.0",
+]
+
+[project.scripts]
+readmission-auth = "readmission_auth.cli:main"
+
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/readmission_auth"]

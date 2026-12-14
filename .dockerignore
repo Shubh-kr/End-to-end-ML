@@ -1,7 +1,9 @@
-# Only pyproject.toml, uv.lock, README.md and src/ are needed to build the image.
+# Only the uv project files and package sources are needed to build the images.
 *
 !pyproject.toml
 !uv.lock
 !README.md
 !src/
-src/**/__pycache__
+!services/auth/pyproject.toml
+!services/auth/src/
+**/__pycache__

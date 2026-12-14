@@ -16,6 +16,9 @@ from readmission_risk.api.main import create_app
 from readmission_risk.api.schemas import MAX_BATCH_ROWS, Encounter
 from readmission_risk.api.settings import Settings
 
+# The auth service's default token lifetime (AUTH_TOKEN_TTL_MINUTES).
+TOKEN_MINUTES = 15
+
 
 def _rule(prop: dict[str, Any]) -> str:
     """Allowed values of one field, in words."""
@@ -75,7 +78,11 @@ def endpoints(spec: dict[str, Any]) -> list[dict[str, str]]:
 
 def build_api_docs(out_dir: Path, model_version: str | None = None) -> Path:
     """Write ``index.html`` and ``openapi.json`` to ``out_dir`` and return the HTML path."""
-    spec = create_app(Settings()).openapi()
+    # Only the schema is needed: the JWKS address is never fetched while building the page.
+    settings = Settings(
+        auth_disabled=False, auth_jwks_url="https://auth.invalid/.well-known/jwks.json"
+    )
+    spec = create_app(settings).openapi()
     out_dir.mkdir(parents=True, exist_ok=True)
     (out_dir / "openapi.json").write_text(json.dumps(spec, indent=2) + "\n")
 
@@ -92,6 +99,8 @@ def build_api_docs(out_dir: Path, model_version: str | None = None) -> Path:
         fields=encounter_fields(),
         example=json.dumps(example, indent=2),
         max_batch=MAX_BATCH_ROWS,
+        token_minutes=TOKEN_MINUTES,
+        rate_limit=settings.rate_limit.replace("/", " per "),
         model_version=model_version,
     )
     path = out_dir / "index.html"

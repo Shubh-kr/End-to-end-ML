@@ -5,6 +5,9 @@
 # The model is downloaded from a GitHub Release and checked against a pinned SHA-256, so a build
 # always serves the exact file that was reviewed. To move to a new release, change the three
 # MODEL_* values (see README, "Model service").
+#
+# At run time it needs AUTH_JWKS_URL, the auth service's /.well-known/jwks.json, to check tokens
+# (see SECURITY.md). Without it the service refuses to start.
 
 ARG PYTHON_IMAGE=python:3.12-slim@sha256:5b5fe805d367f8f5a359ded6ab2652b7f9a206453ee6ee789c0045ba6ec15016
 
@@ -17,6 +20,8 @@ ENV UV_COMPILE_BYTECODE=1 \
     UV_PROJECT_ENVIRONMENT=/opt/venv
 WORKDIR /src
 COPY pyproject.toml uv.lock README.md ./
+# The auth service is a member of the uv workspace; uv reads its metadata but doesn't install it.
+COPY services/auth/pyproject.toml services/auth/
 RUN uv sync --locked --no-default-groups --group api --no-install-project
 COPY src ./src
 RUN uv sync --locked --no-default-groups --group api --no-editable
