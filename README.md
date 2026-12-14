@@ -54,7 +54,7 @@ uv run readmission-risk train --synthetic 5000 --trials 3 --no-mlflow
 ## Results so far
 
 From the [Train workflow](https://github.com/Shubh-kr/readmission-risk-ml/actions/workflows/train.yml)
-on 13 Dec 2026 (seed 42, 25 tuning trials), on patients held out from all training and tuning:
+on 13 and 14 Dec 2026 (seed 42, 25 tuning trials, identical results), on patients held out from all training and tuning:
 
 | Metric | Gradient boosting, calibrated | Logistic regression baseline |
 | --- | --- | --- |
@@ -65,6 +65,13 @@ on 13 Dec 2026 (seed 42, 25 tuning trials), on patients held out from all traini
 
 In patient-grouped cross-validation, gradient boosting scored 0.669 ROC AUC against 0.660 for the
 baseline, which clears the run's gate.
+
+At the risk cut-off chosen on the calibration split (15.5%), the model flags 19.9% of test
+encounters, catches 40.3% of the readmissions, and 23.0% of the flagged encounters are readmitted.
+
+The leakage safeguards matter. Trained the careless way (rows split at random, death and hospice
+encounters kept, encoders fit on test rows), the same model reports 0.720 ROC AUC. That 0.039 extra
+is not skill: 8,468 of that test set's 20,354 encounters belong to patients it trained on.
 
 What this means: the model ranks a random readmitted patient above a random non-readmitted one about
 68% of the time. That is in line with what is usually reported for this dataset, and only slightly
