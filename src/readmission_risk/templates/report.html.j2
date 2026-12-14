@@ -1,0 +1,136 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Readmission risk: run report</title>
+<style>
+  :root { --ink:#1d2430; --muted:#5b6472; --line:#e3e6ea; --accent:#2a6fdb; --warn:#a15c00; }
+  body { font: 15px/1.55 -apple-system, "Segoe UI", Roboto, Helvetica, Arial, sans-serif; color: var(--ink); margin: 0; background: #fafbfc; }
+  main { max-width: 980px; margin: 0 auto; padding: 32px 20px 64px; }
+  h1 { font-size: 28px; margin: 0 0 4px; }
+  h2 { font-size: 20px; margin: 40px 0 8px; padding-top: 8px; border-top: 1px solid var(--line); }
+  p.lede, .muted { color: var(--muted); }
+  .note { background: #fff7e6; border: 1px solid #f3d9a4; color: var(--warn); padding: 10px 14px; border-radius: 6px; }
+  table { border-collapse: collapse; width: 100%; margin: 10px 0 4px; background: #fff; }
+  th, td { text-align: left; padding: 7px 10px; border-bottom: 1px solid var(--line); font-variant-numeric: tabular-nums; }
+  th { font-weight: 600; background: #f3f5f7; }
+  td.num, th.num { text-align: right; }
+  .cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 12px; margin: 16px 0; }
+  .card { background: #fff; border: 1px solid var(--line); border-radius: 8px; padding: 12px 14px; }
+  .card .v { font-size: 26px; font-weight: 600; }
+  .card .k { color: var(--muted); font-size: 13px; }
+  .charts { display: grid; grid-template-columns: repeat(auto-fit, minmax(290px, 1fr)); gap: 12px; }
+  .charts img, img.wide { width: 100%; height: auto; background: #fff; border: 1px solid var(--line); border-radius: 8px; }
+  img.wide { max-width: 640px; }
+  nav a { margin-right: 14px; color: var(--accent); text-decoration: none; }
+  code { background: #eef1f4; padding: 1px 5px; border-radius: 4px; }
+</style>
+</head>
+<body>
+<main>
+<h1>Hospital readmission risk: run report</h1>
+<p class="lede">Predicts readmission within 30 days for diabetic inpatient encounters, trained on the UCI
+Diabetes 130-US Hospitals 1999-2008 data (CC BY 4.0). Trained {{ m.run.trained_at }}{% if git_sha %} from commit <code>{{ git_sha }}</code>{% endif %}.</p>
+<p class="note">A portfolio demo, not a clinical tool. The data is de-identified US hospital billing data from 1999 to 2008.</p>
+<nav><a href="#results">Results</a><a href="#threshold">Threshold</a><a href="#explain">Explanations</a><a href="#fairness">Fairness</a><a href="#leakage">Leakage</a><a href="#data">Data checks</a><a href="#run">Run details</a></nav>
+
+<h2 id="results">Results on held-out patients</h2>
+<div class="cards">
+  <div class="card"><div class="v">{{ "%.3f"|format(m.test.roc_auc) }}</div><div class="k">ROC AUC (baseline {{ "%.3f"|format(m.baseline.test.roc_auc) }})</div></div>
+  <div class="card"><div class="v">{{ "%.3f"|format(m.test.average_precision) }}</div><div class="k">Average precision (baseline {{ "%.3f"|format(m.baseline.test.average_precision) }})</div></div>
+  <div class="card"><div class="v">{{ "%.1f"|format(100 * m.splits.test_positive_rate) }}%</div><div class="k">Readmitted within 30 days in the test set</div></div>
+  <div class="card"><div class="v">{{ "{:,}".format(m.splits.test_rows) }}</div><div class="k">Test encounters, no patient seen in training</div></div>
+</div>
+<table>
+  <tr><th>Metric</th><th class="num">Gradient boosting, calibrated</th><th class="num">Logistic regression baseline</th></tr>
+  <tr><td>ROC AUC</td><td class="num">{{ m.test.roc_auc }}</td><td class="num">{{ m.baseline.test.roc_auc }}</td></tr>
+  <tr><td>Average precision</td><td class="num">{{ m.test.average_precision }}</td><td class="num">{{ m.baseline.test.average_precision }}</td></tr>
+  <tr><td>Brier score (lower is better)</td><td class="num">{{ m.test.brier }}</td><td class="num">{{ m.baseline.test.brier }}</td></tr>
+  <tr><td>Log loss (lower is better)</td><td class="num">{{ m.test.log_loss }}</td><td class="num">{{ m.baseline.test.log_loss }}</td></tr>
+  <tr><td>CV ROC AUC on the fit split</td><td class="num">{{ m.model.cv_roc_auc }}</td><td class="num">{{ m.baseline.cv_roc_auc }}</td></tr>
+</table>
+<p class="muted">Gradient boosting {{ "beat" if m.beats_baseline else "did not beat" }} the baseline in patient-grouped cross-validation, which is the run's quality gate.</p>
+<div class="charts">
+  <img alt="ROC curves for the model and the baseline" src="data:image/png;base64,{{ charts.roc }}">
+  <img alt="Precision-recall curves for the model and the baseline" src="data:image/png;base64,{{ charts.pr }}">
+  <img alt="Calibration curve: predicted risk against observed readmission rate" src="data:image/png;base64,{{ charts.calibration }}">
+</div>
+
+{% set t = m.test_at_threshold %}
+<h2 id="threshold">At the chosen threshold</h2>
+<p>The cut-off of <b>{{ "%.1f"|format(100 * t.threshold) }}% predicted risk</b> was chosen on the calibration split (highest F1), not on the test set.
+On test patients it flags {{ "%.1f"|format(100 * t.flagged_rate) }}% of encounters, catches {{ "%.1f"|format(100 * t.recall) }}% of the readmissions,
+and {{ "%.1f"|format(100 * t.precision) }}% of the flagged encounters are readmitted.</p>
+<table style="max-width:460px">
+  <tr><th></th><th class="num">Readmitted</th><th class="num">Not readmitted</th></tr>
+  <tr><th>Flagged</th><td class="num">{{ "{:,}".format(t.confusion_matrix.tp) }}</td><td class="num">{{ "{:,}".format(t.confusion_matrix.fp) }}</td></tr>
+  <tr><th>Not flagged</th><td class="num">{{ "{:,}".format(t.confusion_matrix.fn) }}</td><td class="num">{{ "{:,}".format(t.confusion_matrix.tn) }}</td></tr>
+</table>
+
+<h2 id="explain">What drives the predictions</h2>
+<p>Mean absolute SHAP values on up to 2,000 test encounters, with one-hot columns summed back to their source column. Larger means the column moves predictions more, in either direction. This shows association in the data, not cause.</p>
+<img class="wide" alt="Bar chart of the columns with the largest mean absolute SHAP values" src="data:image/png;base64,{{ charts.shap }}">
+
+<h2 id="fairness">Performance by group</h2>
+<p>An audit, not a fairness claim. Race is missing for some encounters and recorded by the hospitals, not self-reported. Groups under {{ min_group_rows }} test encounters are listed but not scored.</p>
+<table>
+  <tr><th>Attribute</th><th>Group</th><th class="num">Test rows</th><th class="num">Observed rate</th><th class="num">Mean predicted</th><th class="num">ROC AUC</th><th class="num">Flagged</th><th class="num">Recall at threshold</th></tr>
+  {% for r in fairness %}
+  <tr><td>{{ r.attribute }}</td><td>{{ r.group }}</td><td class="num">{{ "{:,}".format(r.rows) }}</td>
+      <td class="num">{{ "%.1f"|format(100 * r.observed_rate) }}%</td><td class="num">{{ "%.1f"|format(100 * r.mean_predicted) }}%</td>
+      <td class="num">{{ r.roc_auc if r.scored else "too few" }}</td><td class="num">{{ "%.1f"|format(100 * r.flagged_rate) }}%</td>
+      <td class="num">{{ ("%.1f"|format(100 * r.recall_at_threshold)) ~ "%" if r.scored else "too few" }}</td></tr>
+  {% endfor %}
+</table>
+
+<h2 id="leakage">What the leakage safeguards are worth</h2>
+{% if leaky %}
+<p>The same model trained the careless way: rows split at random so patients appear on both sides, encounters ending in death or hospice kept, and the encoders fit on every row including test labels.</p>
+<table style="max-width:620px">
+  <tr><th>Pipeline</th><th class="num">Test ROC AUC</th></tr>
+  <tr><td>Leaky</td><td class="num">{{ leaky.roc_auc }}</td></tr>
+  <tr><td>Safe (this run, before calibration)</td><td class="num">{{ leaky.safe_roc_auc }}</td></tr>
+</table>
+<p>In the leaky test set, {{ "{:,}".format(leaky.test_rows_with_patient_in_train) }} of {{ "{:,}".format(leaky.test_rows) }} encounters belong to a patient it also trained on.
+{% if leaky.gap > 0.005 %}
+The leaky pipeline reports {{ "%.3f"|format(leaky.gap) }} more ROC AUC than the safe one. That extra is not real skill: it comes from seeing the same patients, easy cases that can never be readmitted, and test labels.
+{% else %}
+In this run the leaky pipeline did not score meaningfully higher ({{ "%+.3f"|format(leaky.gap) }} ROC AUC), so its mistakes did not inflate the headline number here.
+{% endif %}
+</p>
+{% else %}
+<p class="muted">Skipped for this run.</p>
+{% endif %}
+
+<h2 id="data">Data checks</h2>
+<p>The raw table ({{ "{:,}".format(raw_rows) }} rows, {{ raw_columns }} columns) passed the pandera schema: known labels and age brackets, counts in range, unique encounter ids.</p>
+<table style="max-width:620px">
+  <tr><th>Cohort step</th><th class="num">Encounters</th></tr>
+  <tr><td>Raw table</td><td class="num">{{ "{:,}".format(m.cohort.rows_raw) }}</td></tr>
+  <tr><td>Dropped: ended in death or hospice</td><td class="num">{{ "{:,}".format(m.cohort.rows_dropped_expired_or_hospice) }}</td></tr>
+  <tr><td>Dropped: gender not recorded</td><td class="num">{{ "{:,}".format(m.cohort.rows_dropped_invalid_gender) }}</td></tr>
+  <tr><td>Cohort ({{ "{:,}".format(m.cohort.patients_cohort) }} patients)</td><td class="num">{{ "{:,}".format(m.cohort.rows_cohort) }}</td></tr>
+</table>
+<table style="max-width:620px">
+  <tr><th>Column with missing values</th><th class="num">Missing</th></tr>
+  {% for r in missing %}
+  <tr><td>{{ r.column }}</td><td class="num">{{ "%.1f"|format(100 * r.missing) }}%</td></tr>
+  {% endfor %}
+</table>
+
+<h2 id="run">Run details</h2>
+<table style="max-width:620px">
+  <tr><td>Split sizes (fit / calibration / test)</td><td class="num">{{ "{:,}".format(m.splits.fit_rows) }} / {{ "{:,}".format(m.splits.calibration_rows) }} / {{ "{:,}".format(m.splits.test_rows) }}</td></tr>
+  <tr><td>Seed, tuning trials, CV folds</td><td class="num">{{ m.run.seed }}, {{ m.run.trials }}, {{ m.splits.cv_folds }}</td></tr>
+  {% if m.run.sample %}<tr><td>Patient sample</td><td class="num">{{ m.run.sample }}</td></tr>{% endif %}
+  {% for k, v in m.model.params.items() %}
+  <tr><td>{{ k }}</td><td class="num">{{ v if v is string else "%.4g"|format(v) }}</td></tr>
+  {% endfor %}
+  <tr><td>Data source</td><td class="num">{{ m.run.data_source or "uci" }}</td></tr>
+  {% if m.run.data_sha256 %}<tr><td>Data SHA-256</td><td class="num"><code>{{ m.run.data_sha256[:16] }}…</code></td></tr>{% endif %}
+  <tr><td>Package / scikit-learn / Python</td><td class="num">{{ m.run.package_version }} / {{ m.run.sklearn_version }} / {{ m.run.python_version }}</td></tr>
+</table>
+</main>
+</body>
+</html>

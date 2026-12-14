@@ -17,8 +17,8 @@ dataset (CC BY 4.0) to predict readmission within 30 days. It is a demo, not a c
 | Phase | What it adds | Status |
 | --- | --- | --- |
 | 0 | Project scaffold, CI, secret scanning, plan | Done |
-| 1 | Data checks and a leakage-safe training pipeline | In review |
-| 2 | HTML report for every run, model release | Planned |
+| 1 | Data checks and a leakage-safe training pipeline | Done |
+| 2 | HTML report for every run, model release | In review |
 | 3 | Model API service | Planned |
 | 4 | Sign-in service and security | Planned |
 | 5 | Web app | Planned |
@@ -41,7 +41,7 @@ Train on the real data (downloads about 18 MB from the UCI repository):
 
 ```bash
 uv run readmission-risk download
-uv run readmission-risk train            # writes artifacts/metrics.json and artifacts/model.skops
+uv run readmission-risk train            # writes metrics, model, report and model card to artifacts/
 uv run mlflow ui --backend-store-uri sqlite:///mlflow.db   # browse runs
 ```
 
@@ -54,7 +54,7 @@ uv run readmission-risk train --synthetic 5000 --trials 3 --no-mlflow
 ## Results so far
 
 From the [Train workflow](https://github.com/Shubh-kr/readmission-risk-ml/actions/workflows/train.yml)
-on 13 Dec 2026 (seed 42, 25 tuning trials), on patients held out from all training and tuning:
+on 13 and 14 Dec 2026 (seed 42, 25 tuning trials, identical results), on patients held out from all training and tuning:
 
 | Metric | Gradient boosting, calibrated | Logistic regression baseline |
 | --- | --- | --- |
@@ -65,6 +65,13 @@ on 13 Dec 2026 (seed 42, 25 tuning trials), on patients held out from all traini
 
 In patient-grouped cross-validation, gradient boosting scored 0.669 ROC AUC against 0.660 for the
 baseline, which clears the run's gate.
+
+At the risk cut-off chosen on the calibration split (15.5%), the model flags 19.9% of test
+encounters, catches 40.3% of the readmissions, and 23.0% of the flagged encounters are readmitted.
+
+The leakage safeguards matter. Trained the careless way (rows split at random, death and hospice
+encounters kept, encoders fit on test rows), the same model reports 0.720 ROC AUC. That 0.039 extra
+is not skill: 8,468 of that test set's 20,354 encounters belong to patients it trained on.
 
 What this means: the model ranks a random readmitted patient above a random non-readmitted one about
 68% of the time. That is in line with what is usually reported for this dataset, and only slightly
@@ -93,6 +100,26 @@ value of this project is in the honest evaluation, not the headline number.
 One known limit: the target encoder's internal cross-fitting splits rows, not patients, so a
 patient's other encounters can inform their own encoding during training. Test scores are not
 affected, because the test patients are held out entirely.
+
+## The run report
+
+Every training run writes `artifacts/report.html`, a single self-contained page, and
+`artifacts/model_card.md`. The report covers:
+
+- **Results:** test metrics against the baseline, with ROC, precision-recall and calibration curves.
+- **Threshold:** a risk cut-off chosen on the calibration split (highest F1), and what it flags,
+  catches and misses on the test set.
+- **Explanations:** mean absolute SHAP values per original column.
+- **Performance by group:** race, gender and age band, as an audit. Small groups are listed but not
+  scored.
+- **Leaky versus safe:** the same model trained with the three classic mistakes (random row split,
+  impossible labels kept, encoders fit on test rows) next to the real result.
+- **Data checks and run details:** schema result, cohort steps, missingness, split sizes, seed,
+  tuned parameters and versions.
+
+The Train workflow attaches the report to each run. The Release workflow, started by hand on
+`main`, publishes the report to GitHub Pages and attaches the model, card and metrics to a GitHub
+Release.
 
 ## The 2024 version
 

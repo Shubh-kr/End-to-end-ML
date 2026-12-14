@@ -30,6 +30,20 @@ def main(path: str) -> int:
         f"({c['rows_raw']} raw). Test set: {s['test_rows']} encounters, "
         f"{s['test_positive_rate']:.1%} readmitted within 30 days."
     )
+    t = m.get("test_at_threshold")
+    if t:
+        print(
+            f"\nAt a {t['threshold']:.1%} cut-off (chosen on the calibration split): flags "
+            f"{t['flagged_rate']:.1%} of encounters, precision {t['precision']:.1%}, "
+            f"recall {t['recall']:.1%}."
+        )
+    leaky = m.get("leaky_vs_safe")
+    if leaky:
+        print(
+            f"\nLeaky pipeline ROC AUC {leaky['roc_auc']} against {leaky['safe_roc_auc']} for the "
+            f"safe one ({leaky['gap']:+.3f}); {leaky['test_rows_with_patient_in_train']:,} of its "
+            f"{leaky['test_rows']:,} test encounters belong to patients it trained on."
+        )
     return 0
 
 

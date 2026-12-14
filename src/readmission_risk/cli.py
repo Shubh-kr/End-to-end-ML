@@ -10,6 +10,16 @@ from pathlib import Path
 
 from readmission_risk.config import DEFAULT_DATA_PATH, DEFAULT_OUT_DIR, DEFAULT_SEED
 
+_PRINTED = (
+    "test",
+    "baseline",
+    "beats_baseline",
+    "test_at_threshold",
+    "leaky_vs_safe",
+    "splits",
+    "cohort",
+)
+
 
 def _parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(prog="readmission-risk")
@@ -28,6 +38,9 @@ def _parser() -> argparse.ArgumentParser:
     train.add_argument("--seed", type=int, default=DEFAULT_SEED)
     train.add_argument("--out", type=Path, default=DEFAULT_OUT_DIR)
     train.add_argument("--no-mlflow", action="store_true")
+    train.add_argument(
+        "--no-report", action="store_true", help="Skip the HTML report and model card"
+    )
     train.add_argument(
         "--gate",
         action="store_true",
@@ -64,10 +77,16 @@ def main(argv: list[str] | None = None) -> int:
         use_mlflow=not args.no_mlflow,
         extra={"data_source": source},
     )
-    metrics = train(frame, config, data_sha256=sha)
+    result = train(frame, config, data_sha256=sha)
+    metrics = result.metrics
+    if not args.no_report:
+        from readmission_risk.report import build_report
+
+        build_report(result, frame, config)
+        logging.info("Wrote the report and model card to %s", config.out_dir)
     print(
         json.dumps(
-            {k: metrics[k] for k in ("test", "baseline", "beats_baseline", "splits", "cohort")},
+            {k: metrics[k] for k in _PRINTED if k in metrics},
             indent=2,
         )
     )
