@@ -22,7 +22,7 @@ The model, its card and metrics are on the [Releases](https://github.com/Shubh-k
 | 0 | Project scaffold, CI, secret scanning, plan | Done |
 | 1 | Data checks and a leakage-safe training pipeline | Done |
 | 2 | HTML report for every run, model release | Done |
-| 3 | Model API service | In review |
+| 3 | Model API service | Done |
 | 4 | Sign-in service and security | Planned |
 | 5 | Web app | Planned |
 | 6 | Docker Compose and integration tests | Planned |
