@@ -19,6 +19,7 @@ ENV UV_COMPILE_BYTECODE=1 \
 WORKDIR /src
 COPY pyproject.toml uv.lock README.md ./
 COPY services/auth/pyproject.toml services/auth/
+COPY services/web/pyproject.toml services/web/
 RUN uv sync --locked --package readmission-auth --no-default-groups --no-install-workspace
 COPY services/auth/src services/auth/src
 RUN uv sync --locked --package readmission-auth --no-default-groups --no-editable
