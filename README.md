@@ -1,6 +1,7 @@
 # readmission-risk-ml
 
 [![CI](https://github.com/Shubh-kr/readmission-risk-ml/actions/workflows/ci.yml/badge.svg)](https://github.com/Shubh-kr/readmission-risk-ml/actions/workflows/ci.yml)
+[![Integration](https://github.com/Shubh-kr/readmission-risk-ml/actions/workflows/integration.yml/badge.svg)](https://github.com/Shubh-kr/readmission-risk-ml/actions/workflows/integration.yml)
 
 > **Rebuild in progress.** This repo is being rebuilt phase by phase. Nothing below the roadmap is
 > claimed until its phase is merged.
@@ -24,13 +25,54 @@ The model, its card and metrics are on the [Releases](https://github.com/Shubh-k
 | 2 | HTML report for every run, model release | Done |
 | 3 | Model API service | Done |
 | 4 | Sign-in service and security | Done |
-| 5 | Web app | In review |
-| 6 | Docker Compose and integration tests | Planned |
+| 5 | Web app | Done |
+| 6 | Docker Compose and integration tests | In review |
 | 7 | Live demo and drift monitoring | Planned |
 
 The full plan is in [docs/PLAN.md](docs/PLAN.md).
 
-## Run it locally
+## Architecture
+
+```mermaid
+flowchart LR
+    user([Browser]) -->|sign in, form, CSV| web["Web app<br/>Streamlit :8501"]
+    web -->|user name and password| auth["Auth service<br/>FastAPI :8001"]
+    auth -->|15-minute token| web
+    web -->|token + encounters| model["Model service<br/>FastAPI :8000"]
+    model -->|public key, cached| auth
+    auth --- key[("Signing key<br/>Docker volume")]
+    train["Training pipeline<br/>GitHub Actions"] -->|model, card, metrics| release[("GitHub Release")]
+    release -->|pinned by SHA-256 at build| model
+    train -->|run report| pages[("GitHub Pages")]
+```
+
+Each box with a port is its own container with its own image, and only the web app talks to both
+services. The model service never sees a password: it checks tokens with the auth service's public
+key. The training code is not in any image; the model service downloads one released model when
+its image is built and checks the file's hash.
+
+## Run the whole system
+
+Needs Docker with Compose. One command builds the three images, asks you to choose a password for
+the `demo` user the first time, starts the containers and waits until they are healthy:
+
+```bash
+git clone https://github.com/Shubh-kr/readmission-risk-ml.git
+cd readmission-risk-ml
+scripts/up.sh
+```
+
+Then open http://127.0.0.1:8501 and sign in as `demo`. The model API's docs are at
+http://127.0.0.1:8000/docs. The first build takes a few minutes. Stop it with `docker compose down`;
+add `-v` to delete the signing key as well.
+
+Only the password's Argon2id hash is saved, in `.env` (which git ignores). The signing key is made
+inside a Docker volume and never touches your files. To change the password, delete the
+`AUTH_DEMO_USERS` line from `.env` and run `scripts/up.sh` again. The **Integration** workflow runs
+the same script on every pull request, then signs in, scores and explains through the running
+stack and scans the three images with [Trivy](https://trivy.dev/).
+
+## Develop and train locally
 
 Needs [uv](https://docs.astral.sh/uv/).
 
@@ -153,21 +195,10 @@ The three scoring endpoints need a token from the auth service (next section). `
 `/model` are open.
 
 The Docker image pins model `v1.0.1-model` and checks the file's SHA-256 at build time. It needs
-the auth service's key address to start, so the quickest way to see both running is the smoke
-script CI uses. It starts both images with a throwaway key and user, then signs in, scores and
-explains:
-
-```bash
-docker build -f services/auth/Dockerfile -t readmission-risk-auth .
-docker build -t readmission-risk-api .
-scripts/smoke_stack.sh readmission-risk-auth readmission-risk-api
-# interactive docs at http://127.0.0.1:8000/docs and http://127.0.0.1:8001/docs
-# add a third image name (see "Web app" below) to check the web app as well
-```
-
-Or run it from a local training run with
+the auth service's key address to start, so the easiest way to run it is the whole system above.
+To run it alone from a local training run, use
 `AUTH_DISABLED=true uv run python -m readmission_risk.api` (reads `artifacts/model.skops` and
-`artifacts/metrics.json` by default; see `.env.example`). Docker Compose comes in Phase 6.
+`artifacts/metrics.json` by default; see `.env.example`).
 
 The image installs only the package and the API's dependencies, not the training libraries, and
 runs as a non-root user. The **Publish service images** workflow, started by hand on `main`, pushes
@@ -195,8 +226,8 @@ The auth service (`services/auth`, its own small package and image) signs in dem
 `uv run readmission-auth gen-key` makes a signing key and `uv run readmission-auth hash-password`
 hashes a demo password. [SECURITY.md](SECURITY.md) has the setup steps, every check and its
 answer, and the known limits. The tests in `tests/test_api_security.py` and
-`tests/test_auth_service.py` cover each case, and CI signs in and scores across the two built
-images on every pull request.
+`tests/test_auth_service.py` cover each case, and the Integration workflow signs in and scores
+through the running containers on every pull request.
 
 ## Web app
 
@@ -213,23 +244,10 @@ The app holds no model and no training libraries. It calls the auth and model se
 keeps the token on the server side of the Streamlit session, and signs out when the token expires.
 The image is about 830 MB, mostly pandas, pyarrow and numpy that Streamlit needs.
 
-To run all three images together, build the web image as well and pass it to the smoke script. It
-starts the app on http://127.0.0.1:8501, checks that it loads and reaches the model service, and
-signs in, scores and explains from inside the web container:
-
-```bash
-docker build -f services/web/Dockerfile -t readmission-risk-web .
-scripts/smoke_stack.sh readmission-risk-auth readmission-risk-api readmission-risk-web
-```
-
-The script's demo password is random and never printed, so the containers it leaves running show
-the pages but can't be signed in to. To sign in yourself, start the auth service with a user of your
-own as [SECURITY.md](SECURITY.md) describes. Remove them with
-`docker rm -f smoke-auth smoke-model smoke-web`. Docker Compose comes in Phase 6, and a hosted demo
-in Phase 7. The app reads
+Run it with `scripts/up.sh` (see [Run the whole system](#run-the-whole-system)). The app reads
 `AUTH_URL` and `MODEL_URL` from the environment (see `.env.example`). `tests/test_web_*.py` run the
-app with Streamlit's test runner and the client against the real auth and model apps, and CI runs
-the three-container smoke test on every pull request.
+app with Streamlit's test runner and the client against the real auth and model apps. A hosted demo
+comes in Phase 7.
 
 ## The 2024 version
 

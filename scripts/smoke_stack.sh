@@ -2,7 +2,7 @@
 # Start the auth and model service images side by side with a throwaway signing key and demo user,
 # then run scripts/smoke_services.py against them. With a third image, also start the web app and
 # run scripts/smoke_web.py: from outside, and inside the container through the app's own client.
-# Used by CI; works locally too.
+# Used by the Publish service images workflow before it pushes; works locally too.
 #
 #   scripts/smoke_stack.sh AUTH_IMAGE MODEL_IMAGE [WEB_IMAGE]
 #

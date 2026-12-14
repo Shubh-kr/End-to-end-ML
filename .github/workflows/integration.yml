@@ -1,0 +1,67 @@
+name: Integration
+
+# Builds the three images, starts them with Docker Compose exactly as scripts/up.sh does for a
+# person, then signs in, scores and explains through the running stack and scans the images.
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+env:
+  TRIVY_IMAGE: aquasec/trivy:0.77.0@sha256:6c905f47039ccead7e05e9c452b9a880e02d5a410d7eb6b70fa71fd9f7f54a36
+
+jobs:
+  compose:
+    name: Compose stack
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Start the stack with scripts/up.sh
+        run: |
+          password="$(python3 -c 'import secrets; print(secrets.token_urlsafe(24))')"
+          echo "::add-mask::${password}"
+          echo "SMOKE_PASSWORD=${password}" >> "$GITHUB_ENV"
+          printf '%s\n' "$password" | scripts/up.sh
+
+      - name: Sign in, score and explain through the stack
+        env:
+          SMOKE_USER: demo
+        run: |
+          python3 scripts/smoke_services.py http://127.0.0.1:8001 http://127.0.0.1:8000
+          python3 scripts/smoke_web.py http://127.0.0.1:8501
+          docker compose exec -T -e SMOKE_USER -e SMOKE_PASSWORD web \
+            python - --inside < scripts/smoke_web.py
+
+      - name: Scan the images with Trivy (fails on a fixable critical issue)
+        run: |
+          {
+            echo "## Trivy: critical and high issues with a fix"
+          } >> "$GITHUB_STEP_SUMMARY"
+          status=0
+          for image in readmission-risk-auth:local readmission-risk-api:local readmission-risk-web:local; do
+            echo "### ${image}" >> "$GITHUB_STEP_SUMMARY"
+            docker run --rm -v /var/run/docker.sock:/var/run/docker.sock:ro \
+              -v "${RUNNER_TEMP}/trivy-cache:/root/.cache/trivy" "$TRIVY_IMAGE" \
+              image --scanners vuln --ignore-unfixed --severity HIGH,CRITICAL \
+              --format table --no-progress "$image" > report.txt
+            { echo '```'; cat report.txt; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+            docker run --rm -v /var/run/docker.sock:/var/run/docker.sock:ro \
+              -v "${RUNNER_TEMP}/trivy-cache:/root/.cache/trivy" "$TRIVY_IMAGE" \
+              image --scanners vuln --ignore-unfixed --severity CRITICAL \
+              --exit-code 1 --skip-db-update --quiet "$image" || status=1
+          done
+          exit "$status"
+
+      - name: Container logs
+        if: failure()
+        run: docker compose logs --no-color
+
+      - name: Stop the stack
+        if: always()
+        run: docker compose down -v
