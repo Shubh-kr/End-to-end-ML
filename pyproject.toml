@@ -6,6 +6,8 @@ readme = "README.md"
 requires-python = ">=3.12,<3.14"
 authors = [{ name = "Shubham Kumar" }]
 dependencies = [
+    "jinja2>=3.1",
+    "matplotlib>=3.9",
     "mlflow>=3",
     "numpy>=2",
     "optuna>=4",
@@ -13,6 +15,7 @@ dependencies = [
     "pandera>=0.30",
     "pyarrow>=20",
     "scikit-learn>=1.9",
+    "shap>=0.46",
     "skops>=0.13",
     "ucimlrepo>=0.0.7",
 ]

@@ -17,7 +17,13 @@ import pandas as pd
 import sklearn
 from sklearn.calibration import CalibratedClassifierCV
 from sklearn.frozen import FrozenEstimator
-from sklearn.metrics import average_precision_score, brier_score_loss, log_loss, roc_auc_score
+from sklearn.metrics import (
+    average_precision_score,
+    brier_score_loss,
+    log_loss,
+    precision_recall_curve,
+    roc_auc_score,
+)
 from sklearn.model_selection import StratifiedGroupKFold, cross_val_score
 
 from readmission_risk import __version__
@@ -65,7 +71,42 @@ def _search_space(trial: optuna.Trial) -> dict[str, Any]:
     }
 
 
-def train(df: pd.DataFrame, config: TrainConfig, data_sha256: str | None = None) -> dict[str, Any]:
+@dataclass
+class TrainResult:
+    """Everything a run produced, kept in memory for the report."""
+
+    metrics: dict[str, Any]
+    model: Any
+    uncalibrated: Any
+    baseline: Any
+    X_test: pd.DataFrame
+    y_test: np.ndarray
+    threshold: float
+
+
+def choose_threshold(y_true: np.ndarray, proba: np.ndarray) -> float:
+    """Probability cut-off that maximises F1. Called on the calibration split, never on test."""
+    precision, recall, thresholds = precision_recall_curve(y_true, proba)
+    f1 = 2 * precision[:-1] * recall[:-1] / np.clip(precision[:-1] + recall[:-1], 1e-12, None)
+    return float(thresholds[int(np.argmax(f1))])
+
+
+def threshold_metrics(y_true: np.ndarray, proba: np.ndarray, threshold: float) -> dict[str, Any]:
+    flagged = proba >= threshold
+    tp = int(np.sum(flagged & (y_true == 1)))
+    fp = int(np.sum(flagged & (y_true == 0)))
+    fn = int(np.sum(~flagged & (y_true == 1)))
+    tn = int(np.sum(~flagged & (y_true == 0)))
+    return {
+        "threshold": round(threshold, 4),
+        "flagged_rate": round(float(flagged.mean()), 4),
+        "precision": round(tp / (tp + fp), 4) if tp + fp else 0.0,
+        "recall": round(tp / (tp + fn), 4) if tp + fn else 0.0,
+        "confusion_matrix": {"tp": tp, "fp": fp, "fn": fn, "tn": tn},
+    }
+
+
+def train(df: pd.DataFrame, config: TrainConfig, data_sha256: str | None = None) -> TrainResult:
     """Run the full training flow on a raw encounter table and write the model and metrics."""
     validate_raw(df)
     cohort = build_cohort(df)
@@ -109,6 +150,8 @@ def train(df: pd.DataFrame, config: TrainConfig, data_sha256: str | None = None)
     calibrated = CalibratedClassifierCV(FrozenEstimator(model), method="sigmoid")
     calibrated.fit(X_cal, y_cal)
     baseline = build_pipeline("lr", config.seed).fit(X_fit, y_fit)
+    threshold = choose_threshold(y_cal.to_numpy(), calibrated.predict_proba(X_cal)[:, 1])
+    test_proba = calibrated.predict_proba(X_test)[:, 1]
 
     metrics: dict[str, Any] = {
         "model": {
@@ -122,7 +165,11 @@ def train(df: pd.DataFrame, config: TrainConfig, data_sha256: str | None = None)
             "test": _test_metrics(y_test, baseline.predict_proba(X_test)[:, 1]),
         },
         "beats_baseline": bool(study.best_value > baseline_cv_auc),
-        "test": _test_metrics(y_test, calibrated.predict_proba(X_test)[:, 1]),
+        "test": _test_metrics(y_test, test_proba),
+        "test_at_threshold": {
+            "chosen_on": "calibration split, highest F1",
+            **threshold_metrics(y_test, test_proba, threshold),
+        },
         "test_uncalibrated": _test_metrics(y_test, model.predict_proba(X_test)[:, 1]),
         "cohort": cohort.summary,
         "splits": {
@@ -152,7 +199,15 @@ def train(df: pd.DataFrame, config: TrainConfig, data_sha256: str | None = None)
 
     if config.use_mlflow:
         _log_to_mlflow(metrics, config, model_path, metrics_path)
-    return metrics
+    return TrainResult(
+        metrics=metrics,
+        model=calibrated,
+        uncalibrated=model,
+        baseline=baseline,
+        X_test=X_test,
+        y_test=y_test,
+        threshold=threshold,
+    )
 
 
 def _log_to_mlflow(

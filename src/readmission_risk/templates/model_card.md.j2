@@ -1,0 +1,62 @@
+# Model card: readmission-risk-ml
+
+## Model
+- **Task:** predict readmission within 30 days of discharge for a diabetic inpatient encounter.
+- **Model:** scikit-learn `HistGradientBoostingClassifier` inside one preprocessing pipeline,
+  calibrated with Platt scaling (`CalibratedClassifierCV`, sigmoid) on a separate patient group.
+- **File:** `model.skops`. Load it with `readmission_risk.modelio.load_model`, which accepts only
+  scikit-learn, NumPy and `readmission_risk` types.
+- **Trained:** {{ m.run.trained_at }}{% if git_sha %}, commit `{{ git_sha }}`{% endif %}, seed {{ m.run.seed }}, {{ m.run.trials }} tuning trials.
+
+## Intended use
+A portfolio demonstration of a leakage-safe, calibrated, explained ML pipeline.
+**Not for clinical decisions.** It has not been validated on current data, other hospitals or other
+patient groups.
+
+## Data
+{% if m.run.data_source == "synthetic" %}
+Synthetic encounters made by `readmission_risk.synthetic` for testing ({{ "{:,}".format(m.cohort.rows_raw) }} rows). They describe no real patients.
+{% else %}
+UCI Diabetes 130-US Hospitals for Years 1999-2008 (CC BY 4.0): {{ "{:,}".format(m.cohort.rows_raw) }} encounters.
+{% endif %}
+Encounters ending in death or hospice ({{ "{:,}".format(m.cohort.rows_dropped_expired_or_hospice) }}) and with gender not recorded
+({{ m.cohort.rows_dropped_invalid_gender }}) are removed, leaving {{ "{:,}".format(m.cohort.rows_cohort) }} encounters from
+{{ "{:,}".format(m.cohort.patients_cohort) }} patients. Train, calibration and test sets never share a patient.
+
+## Evaluation on held-out patients ({{ "{:,}".format(m.splits.test_rows) }} encounters, {{ "%.1f"|format(100 * m.splits.test_positive_rate) }}% readmitted)
+
+| Metric | Model | Logistic regression baseline |
+| --- | --- | --- |
+| ROC AUC | {{ m.test.roc_auc }} | {{ m.baseline.test.roc_auc }} |
+| Average precision | {{ m.test.average_precision }} | {{ m.baseline.test.average_precision }} |
+| Brier score | {{ m.test.brier }} | {{ m.baseline.test.brier }} |
+| Log loss | {{ m.test.log_loss }} | {{ m.baseline.test.log_loss }} |
+
+{% set t = m.test_at_threshold %}
+At a {{ "%.1f"|format(100 * t.threshold) }}% risk cut-off (chosen on the calibration split for highest F1), the model flags
+{{ "%.1f"|format(100 * t.flagged_rate) }}% of test encounters, with {{ "%.1f"|format(100 * t.precision) }}% precision and {{ "%.1f"|format(100 * t.recall) }}% recall.
+
+## Main drivers
+
+{% for f in top_features[:5] %}
+{{ loop.index }}. `{{ f.column }}`
+{% endfor %}
+
+These are associations in the training data (mean absolute SHAP values), not causes.
+
+## Performance by group
+
+{% for r in fairness if r.scored %}
+- {{ r.attribute }} {{ r.group }}: ROC AUC {{ r.roc_auc }}, observed rate {{ "%.1f"|format(100 * r.observed_rate) }}%, mean predicted {{ "%.1f"|format(100 * r.mean_predicted) }}% ({{ "{:,}".format(r.rows) }} rows)
+{% endfor %}
+
+Groups with fewer than {{ min_group_rows }} test encounters are not scored. Race is recorded by the
+hospitals and missing for some encounters. See the run report for the full table.
+
+## Limits
+- Readmission is hard to predict from these records. Test ROC AUC is {{ m.test.roc_auc }} against
+  {{ m.baseline.test.roc_auc }} for a linear baseline.
+- The data is from 1999 to 2008 and from US hospitals only. Coding and care have changed since.
+- The target encoder's internal cross-fitting splits rows, not patients, during training. Test
+  scores are unaffected because test patients are held out entirely.
+- Every encounter is kept, so patients with many encounters count more than patients with one.

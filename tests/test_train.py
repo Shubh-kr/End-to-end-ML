@@ -20,7 +20,7 @@ def _config(out: Path, **kwargs) -> TrainConfig:
 @pytest.fixture(scope="module")
 def trained(raw_df: pd.DataFrame, tmp_path_factory) -> tuple[dict, Path]:
     out = tmp_path_factory.mktemp("run")
-    return train(raw_df, _config(out)), out
+    return train(raw_df, _config(out)).metrics, out
 
 
 def test_train_writes_model_and_metrics(trained) -> None:
@@ -44,7 +44,7 @@ def test_saved_model_loads_and_predicts(trained, raw_df: pd.DataFrame) -> None:
 
 def test_same_seed_same_metrics(trained, raw_df: pd.DataFrame, tmp_path: Path) -> None:
     first, _ = trained
-    second = train(raw_df, _config(tmp_path))
+    second = train(raw_df, _config(tmp_path)).metrics
     for key in ("test", "model", "baseline", "splits", "cohort"):
         assert first[key] == second[key]
 
