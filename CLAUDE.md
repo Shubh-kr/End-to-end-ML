@@ -7,6 +7,8 @@ This repo is being rebuilt phase by phase from `docs/PLAN.md`. Read that file be
 - Never push to `main`, never merge, never force-push, never rewrite history. The owner reviews and merges.
 - Ask the owner before renaming the repo, changing repo settings, or opening any account (Render, etc.).
 - Python 3.12, managed with `uv` only (`uv add`, `uv sync --locked`, `uv run`). Commit `uv.lock`.
+- Core dependencies are only what scoring a saved model needs. Training libraries go in the `train`
+  group, API libraries in `api`, tools in `dev`. `uv sync` installs all of them.
 - `uv run ruff check .`, `uv run ruff format --check .` and `uv run pytest` must pass before a PR.
 
 ## Security

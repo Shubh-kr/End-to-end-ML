@@ -46,12 +46,21 @@ def _parser() -> argparse.ArgumentParser:
         action="store_true",
         help="Exit with an error if gradient boosting does not beat the baseline in CV",
     )
+    api_docs = commands.add_parser("api-docs", help="Write the static API reference page")
+    api_docs.add_argument("--out", type=Path, default=Path("site/api"))
+    api_docs.add_argument("--model-version", help="Release tag to name on the page")
     return parser
 
 
 def main(argv: list[str] | None = None) -> int:
     args = _parser().parse_args(argv)
     logging.basicConfig(level=logging.INFO, format="%(levelname)s %(message)s")
+
+    if args.command == "api-docs":
+        from readmission_risk.apidocs import build_api_docs
+
+        print(f"Wrote {build_api_docs(args.out, args.model_version)}")
+        return 0
 
     from readmission_risk import data
 

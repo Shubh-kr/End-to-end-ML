@@ -13,6 +13,30 @@ def _source_column(output_name: str, inputs: list[str]) -> str:
     return max(matches, key=len) if matches else output_name
 
 
+def sum_by_source(values: pd.DataFrame, inputs: list[str]) -> pd.DataFrame:
+    """Signed SHAP values per encounter and original column.
+
+    A categorical column becomes several one-hot model inputs. Their values are added together,
+    so each original column gets one number per encounter: its total push on the prediction.
+    """
+    sources = [_source_column(name, inputs) for name in values.columns]
+    return values.T.groupby(sources, sort=False).sum().T
+
+
+def model_inputs(pipeline: Pipeline) -> list[str]:
+    """The columns the preprocessing step reads, after feature engineering."""
+    column_transformer = pipeline.named_steps["preprocess"]
+    return [col for _, _, cols in column_transformer.transformers_ for col in cols]
+
+
+def shap_values(pipeline: Pipeline, explainer: shap.TreeExplainer, X: pd.DataFrame) -> pd.DataFrame:
+    """SHAP values in log-odds, one row per encounter and one column per model input."""
+    transformed = pipeline[:-1].transform(X)
+    names = list(pipeline.named_steps["preprocess"].get_feature_names_out())
+    values = explainer.shap_values(np.asarray(transformed, dtype=float))
+    return pd.DataFrame(values, columns=names, index=X.index)
+
+
 def combine_by_source(values: pd.DataFrame, inputs: list[str]) -> pd.Series:
     """Mean absolute SHAP value per original column, largest first.
 
@@ -22,9 +46,7 @@ def combine_by_source(values: pd.DataFrame, inputs: list[str]) -> pd.Series:
     and averaged. Averaging each one-hot input's absolute value and then adding them up would
     rank a column higher just because it has more categories.
     """
-    sources = [_source_column(name, inputs) for name in values.columns]
-    per_encounter = values.T.groupby(sources, sort=False).sum().T
-    return per_encounter.abs().mean().sort_values(ascending=False)
+    return sum_by_source(values, inputs).abs().mean().sort_values(ascending=False)
 
 
 def mean_abs_shap(
@@ -37,11 +59,5 @@ def mean_abs_shap(
     """
     if len(X) > max_rows:
         X = X.sample(n=max_rows, random_state=seed)
-    preprocess, model = pipeline[:-1], pipeline[-1]
-    transformed = preprocess.transform(X)
-    names = list(pipeline.named_steps["preprocess"].get_feature_names_out())
-    values = shap.TreeExplainer(model).shap_values(np.asarray(transformed, dtype=float))
-
-    column_transformer = pipeline.named_steps["preprocess"]
-    inputs = [col for _, _, cols in column_transformer.transformers_ for col in cols]
-    return combine_by_source(pd.DataFrame(values, columns=names), inputs)
+    values = shap_values(pipeline, shap.TreeExplainer(pipeline[-1]), X)
+    return combine_by_source(values, model_inputs(pipeline))

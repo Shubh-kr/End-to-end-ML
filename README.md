@@ -22,7 +22,7 @@ The model, its card and metrics are on the [Releases](https://github.com/Shubh-k
 | 0 | Project scaffold, CI, secret scanning, plan | Done |
 | 1 | Data checks and a leakage-safe training pipeline | Done |
 | 2 | HTML report for every run, model release | Done |
-| 3 | Model API service | Planned |
+| 3 | Model API service | In review |
 | 4 | Sign-in service and security | Planned |
 | 5 | Web app | Planned |
 | 6 | Docker Compose and integration tests | Planned |
@@ -35,7 +35,7 @@ The full plan is in [docs/PLAN.md](docs/PLAN.md).
 Needs [uv](https://docs.astral.sh/uv/).
 
 ```bash
-uv sync
+uv sync                     # everything: training, the API and dev tools
 uv run pytest
 uv run pre-commit install   # ruff and gitleaks on every commit
 ```
@@ -128,6 +128,50 @@ Release. The latest published report is at
 To republish after a change, start a new run with **Run workflow** and a new tag, such as
 `v1.0.2-model`. Re-running an old run rebuilds that run's commit and reuses its tag, so the release
 step fails.
+
+## Model service
+
+A FastAPI service that scores and explains encounters with a released model. Endpoints:
+
+| Method and path | What it does |
+| --- | --- |
+| `POST /predict` | Score one encounter: calibrated probability, and whether it passes the threshold |
+| `POST /predict/batch` | Score 1 to 1,000 encounters in one call, in the order sent |
+| `POST /explain` | Score one encounter and list the features that moved it most (SHAP, log-odds) |
+| `GET /model` | Model version, file SHA-256, threshold and test metrics |
+| `GET /health` | Liveness check |
+
+Request fields use the UCI column names, so a row of the source table can be sent after dropping
+`encounter_id`, `patient_nbr` and `readmitted`. Ranges and allowed values come from the training
+data schema, and anything else is refused with a 422 that names each field at fault. That includes
+the wrong JSON type, unknown fields, and discharge codes for death or hospice, which the model
+never saw. Unit tests cover the endpoints and validation, and
+[Schemathesis](https://schemathesis.readthedocs.io/) generates requests from the OpenAPI schema to
+check every answer against it.
+
+**There is no sign-in yet.** Phase 4 adds tokens, so don't expose the service publicly before then.
+
+Run it from the Docker image, which pins model `v1.0.1-model` and checks the file's SHA-256 at
+build time:
+
+```bash
+docker build -t readmission-risk-api .
+docker run -p 8000:8000 readmission-risk-api
+# interactive docs at http://127.0.0.1:8000/docs
+python3 scripts/smoke_image.py http://127.0.0.1:8000
+```
+
+Or run it from a local training run with `uv run python -m readmission_risk.api` (reads
+`artifacts/model.skops` and `artifacts/metrics.json` by default; see `.env.example`).
+
+The image installs only the package and the API's dependencies, not the training libraries, and
+runs as a non-root user. CI builds it and runs the smoke check on every pull request. The
+**Publish model service image** workflow, started by hand on `main`, pushes it to GitHub Container
+Registry as `ghcr.io/shubh-kr/readmission-risk-api`. The Release workflow also publishes a static
+API reference page next to the run report, at `/api/` on the Pages site.
+
+To serve a newer model, release it first, then change `MODEL_TAG`, `MODEL_SHA256` and
+`METRICS_SHA256` in the `Dockerfile` (the hashes are on the release's assets) in a pull request.
 
 ## The 2024 version
 
