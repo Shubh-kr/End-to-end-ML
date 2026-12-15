@@ -1,0 +1,70 @@
+# The whole system on one machine: sign-in, model and web app, each in its own container.
+# Start it with scripts/up.sh, which sets a demo password the first time and then runs
+# `docker compose up`. Every port listens on 127.0.0.1 only.
+name: readmission-risk
+
+x-auth-build: &auth-build
+  context: .
+  dockerfile: services/auth/Dockerfile
+
+services:
+  # Makes the token signing key once and keeps it in the auth-keys volume. The key never
+  # touches the host's files or the environment.
+  auth-key:
+    image: readmission-risk-auth:local
+    build: *auth-build
+    command:
+      - sh
+      - -c
+      - test -s /keys/auth-signing-key.pem || readmission-auth gen-key --out /keys/auth-signing-key.pem
+    volumes:
+      - auth-keys:/keys
+
+  auth:
+    image: readmission-risk-auth:local
+    build: *auth-build
+    depends_on:
+      auth-key:
+        condition: service_completed_successfully
+    environment:
+      AUTH_SIGNING_KEY_PATH: /keys/auth-signing-key.pem
+      # Set by scripts/up.sh in .env (an Argon2id hash, never the password itself).
+      AUTH_DEMO_USERS: ${AUTH_DEMO_USERS:-}
+    volumes:
+      - auth-keys:/keys:ro
+    ports:
+      - "127.0.0.1:8001:8001"
+    restart: unless-stopped
+
+  model:
+    image: readmission-risk-api:local
+    build:
+      context: .
+    depends_on:
+      auth:
+        condition: service_healthy
+    environment:
+      AUTH_JWKS_URL: http://auth:8001/.well-known/jwks.json
+    ports:
+      - "127.0.0.1:8000:8000"
+    restart: unless-stopped
+
+  web:
+    image: readmission-risk-web:local
+    build:
+      context: .
+      dockerfile: services/web/Dockerfile
+    depends_on:
+      auth:
+        condition: service_healthy
+      model:
+        condition: service_healthy
+    environment:
+      AUTH_URL: http://auth:8001
+      MODEL_URL: http://model:8000
+    ports:
+      - "127.0.0.1:8501:8501"
+    restart: unless-stopped
+
+volumes:
+  auth-keys:

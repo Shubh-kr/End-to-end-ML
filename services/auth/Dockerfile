@@ -28,6 +28,9 @@ FROM ${PYTHON_IMAGE} AS runtime
 LABEL org.opencontainers.image.source="https://github.com/Shubh-kr/readmission-risk-ml" \
       org.opencontainers.image.description="Readmission risk auth service"
 RUN useradd --uid 10001 --no-create-home --shell /usr/sbin/nologin app
+# Docker Compose keeps the signing key in a named volume mounted here; a new volume takes this
+# folder's owner, so only the service user can read the key.
+RUN mkdir /keys && chown 10001:10001 /keys && chmod 700 /keys
 COPY --from=build /opt/venv /opt/venv
 ENV PATH=/opt/venv/bin:$PATH \
     PYTHONDONTWRITEBYTECODE=1 \

@@ -28,5 +28,7 @@ This repo is being rebuilt phase by phase from `docs/PLAN.md`. Read that file be
 - `services/web/`: the Streamlit web app (`readmission-web`), same pattern. It talks to the auth and
   model services over HTTP only and must not import `readmission_risk`, scikit-learn or SHAP
   (`tests/test_web_fields.py` checks this).
+- `docker-compose.yml` and `scripts/up.sh` run the three services together; the Integration
+  workflow uses the same script. The signing key lives in a Docker volume, never in the repo or `.env`.
 - `legacy/`: the 2024 Iris code, kept for history only. Don't edit, lint or import it.
 - `data/`, `mlruns/`, `artifacts/`, `reports/` are build outputs and stay out of git.

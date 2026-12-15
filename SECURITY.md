@@ -64,6 +64,8 @@ scores and explains across the two built images on every pull request
 - **Models:** saved with skops, never pickle, because loading a pickle can run code. The image checks
   the model file's SHA-256 at build time.
 - **Secrets in git:** gitleaks runs in pre-commit and over the full history in CI.
+- **Image scanning:** the Integration workflow scans the three images with Trivy on every pull
+  request and fails on a critical issue that has a fix. High ones are listed in the run summary.
 - **Web app:** the Streamlit app keeps the token in the server-side session, never in the browser,
   and drops the password as soon as sign-in returns. It signs out when the token expires or a
   service answers 401. After 5 wrong passwords (`SIGN_IN_ATTEMPTS`) a session waits 60 seconds
@@ -78,6 +80,11 @@ scores and explains across the two built images on every pull request
 
 Every setting comes from the environment; `.env.example` lists them with empty values. Nothing
 secret goes in the repository.
+
+On one machine, `scripts/up.sh` does all of this with Docker Compose: a one-off container makes the
+signing key inside the `auth-keys` volume (readable only by the service user, and mounted read-only
+into the auth service), and the demo password you type is hashed and saved in `.env` as
+`AUTH_DEMO_USERS`. The steps below are for running the services any other way.
 
 1. Make a signing key. It is written owner-read-only and never overwrites an existing file:
 
