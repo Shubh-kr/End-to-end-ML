@@ -6,6 +6,9 @@
 # from the auth service, and the auth service signs tokens only for the demo user.
 # Values marked "sync: false" are asked for once, when the Blueprint is first created; Render
 # keeps them as secrets and never reads them from this file.
+#
+# The free plan has no disk, so the auth service makes its signing key when it starts and keeps
+# it only in memory (AUTH_EPHEMERAL_KEY). The only secret to set is the demo user's password.
 
 services:
   - type: web
@@ -23,9 +26,11 @@ services:
         - pyproject.toml
         - uv.lock
     envVars:
-      - key: AUTH_SIGNING_KEY
-        sync: false
-      - key: AUTH_DEMO_USERS
+      # A restart (for example waking from sleep) makes a new key and signs everyone out.
+      - key: AUTH_EPHEMERAL_KEY
+        value: "true"
+      # The password for the "demo" user, 12 to 128 characters. Hashed when the service starts.
+      - key: AUTH_DEMO_PASSWORD
         sync: false
 
   - type: web

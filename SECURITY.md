@@ -114,11 +114,14 @@ into the auth service), and the demo password you type is hashed and saved in `.
 
 `render.yaml` and [docs/DEPLOY.md](docs/DEPLOY.md) set up the live demo.
 
-- `scripts/render_secrets.sh` makes the signing key and the demo user's hash with the auth image,
-  prints them once to paste into Render, and writes nothing to disk. The key is printed on one line
-  with `\n` between its lines, which the auth service reads back as line breaks.
-- The two secrets are `sync: false` in `render.yaml`: Render asks for them when the Blueprint is
-  created and keeps them in its environment settings. They are never in the repository.
+- The free plan has no disk, so the auth service runs with `AUTH_EPHEMERAL_KEY=true`: it makes a new
+  Ed25519 key when it starts and keeps it only in memory, so no private key is ever pasted into a
+  settings page. Each restart, including waking from sleep, makes a new key and signs everyone out;
+  the model service fetches the new public key when it first sees a token signed with it.
+- The one secret is `AUTH_DEMO_PASSWORD`, the `demo` user's password (12 to 128 characters). It is
+  `sync: false` in `render.yaml`, so Render asks for it when the Blueprint is created and keeps it
+  in its environment settings; it is never in the repository. The service hashes it with Argon2id
+  when it starts and checks sign-ins against the hash; the password is never logged or returned.
 - The free plan has no private network, so all three services have public HTTPS addresses. The
   model service still scores only with a valid token, and the JWKS address is fetched over HTTPS.
 - The services trust forwarded headers only from 127.0.0.1, so behind Render's proxy every caller

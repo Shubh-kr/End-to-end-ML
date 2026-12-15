@@ -230,7 +230,7 @@ The auth service (`services/auth`, its own small package and image) signs in dem
 | `GET /.well-known/jwks.json` | Publishes the public key; the model service caches it |
 | Token checks | Missing, expired, tampered or foreign tokens get a 401; a token without the `predict` scope gets a 403 |
 | Rate limits | 5 sign-ins a minute and 60 model calls a minute per address (429 after that) |
-| Settings | Environment only: signing key, demo users' hashes, key address, CORS origins. Nothing secret is in the repo or the images |
+| Settings | Environment only: signing key (or one made at start, on Render), demo users' hashes (or the demo password, on Render), key address, CORS origins. Nothing secret is in the repo or the images |
 
 `uv run readmission-auth gen-key` makes a signing key and `uv run readmission-auth hash-password`
 hashes a demo password. [SECURITY.md](SECURITY.md) has the setup steps, every check and its

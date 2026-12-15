@@ -17,7 +17,7 @@ from slowapi.util import get_remote_address
 from starlette.middleware.base import BaseHTTPMiddleware, RequestResponseEndpoint
 
 from readmission_auth import __version__
-from readmission_auth.keys import SigningKey
+from readmission_auth.keys import SigningKey, new_private_key_pem
 from readmission_auth.settings import AuthSettings
 from readmission_auth.tokens import TokenIssuer
 
@@ -66,7 +66,10 @@ class SecurityHeaders(BaseHTTPMiddleware):
 
 def create_app(settings: AuthSettings | None = None) -> FastAPI:
     settings = settings or AuthSettings()
-    key = SigningKey.from_pem(settings.signing_key_pem())
+    # An ephemeral key lives only in this process: a restart makes a new one, which signs out
+    # everyone; the model service fetches the new public key when it first sees it.
+    pem = new_private_key_pem() if settings.auth_ephemeral_key else settings.signing_key_pem()
+    key = SigningKey.from_pem(pem)
     issuer = TokenIssuer(settings, key)
     limiter = Limiter(key_func=get_remote_address)
 
