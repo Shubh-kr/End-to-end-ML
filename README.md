@@ -20,7 +20,7 @@ dataset (CC BY 4.0), and shows every step needed to do it honestly. It is a demo
 | Weekly drift check | [/drift/](https://shubh-kr.github.io/readmission-risk-ml/drift/), published by the first drift or release run after Phase 7 |
 | API reference | [/api/](https://shubh-kr.github.io/readmission-risk-ml/api/) |
 | Model, card and metrics | [Releases](https://github.com/Shubh-kr/readmission-risk-ml/releases) |
-| Live demo | Not deployed yet; [docs/DEPLOY.md](docs/DEPLOY.md) has the steps |
+| Live demo | [readmission-web.onrender.com](https://readmission-web.onrender.com/) (sign-in needed; may take a minute to wake) |
 
 ## Roadmap
 
@@ -33,7 +33,7 @@ dataset (CC BY 4.0), and shows every step needed to do it honestly. It is a demo
 | 4 | Sign-in service and security | Done |
 | 5 | Web app | Done |
 | 6 | Docker Compose and integration tests | Done |
-| 7 | Live demo and drift monitoring | In review |
+| 7 | Live demo and drift monitoring | Done |
 
 The full plan is in [docs/PLAN.md](docs/PLAN.md).
 
@@ -281,6 +281,9 @@ tests. Run it locally with `uv run readmission-risk drift` after a training run.
 
 ## Live demo
 
+The web app runs at [readmission-web.onrender.com](https://readmission-web.onrender.com/). Signing
+in uses a demo account whose password is not published, so the scoring pages are behind sign-in.
+
 `render.yaml` runs the auth service, the model service and the web app as three free Render web
 services, built from this repository and redeployed when a push to `main` passes its checks.
 [docs/DEPLOY.md](docs/DEPLOY.md) has the setup steps.
@@ -319,4 +322,4 @@ it:
   works, not that the model holds up over time.
 - **The live demo is a demo:** one shared demo account, free services that sleep, and rate limits
   shared by all visitors.
-- **The web app has no screenshots here yet;** they can come from the live demo once it is deployed.
+- **The web app has no screenshots here yet;** they can come from the live demo.
