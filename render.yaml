@@ -1,0 +1,74 @@
+# Render Blueprint: the auth service, the model service and the web app as three free web services.
+# Render builds each image from this repository's Dockerfiles. See docs/DEPLOY.md for the steps.
+#
+# The free plan has no private network, so each service gets its own public https address and
+# the services reach each other through those. The model service accepts only signed tokens
+# from the auth service, and the auth service signs tokens only for the demo user.
+# Values marked "sync: false" are asked for once, when the Blueprint is first created; Render
+# keeps them as secrets and never reads them from this file.
+
+services:
+  - type: web
+    name: readmission-auth
+    runtime: docker
+    plan: free
+    region: singapore
+    dockerfilePath: ./services/auth/Dockerfile
+    dockerContext: .
+    healthCheckPath: /health
+    autoDeployTrigger: checksPass
+    buildFilter:
+      paths:
+        - services/auth/**
+        - pyproject.toml
+        - uv.lock
+    envVars:
+      - key: AUTH_SIGNING_KEY
+        sync: false
+      - key: AUTH_DEMO_USERS
+        sync: false
+
+  - type: web
+    name: readmission-api
+    runtime: docker
+    plan: free
+    region: singapore
+    dockerfilePath: ./Dockerfile
+    dockerContext: .
+    healthCheckPath: /health
+    autoDeployTrigger: checksPass
+    buildFilter:
+      paths:
+        - Dockerfile
+        - src/**
+        - pyproject.toml
+        - uv.lock
+    envVars:
+      # https://<auth service address>/.well-known/jwks.json, for example
+      # https://readmission-auth.onrender.com/.well-known/jwks.json
+      - key: AUTH_JWKS_URL
+        sync: false
+
+  - type: web
+    name: readmission-web
+    runtime: docker
+    plan: free
+    region: singapore
+    dockerfilePath: ./services/web/Dockerfile
+    dockerContext: .
+    healthCheckPath: /_stcore/health
+    autoDeployTrigger: checksPass
+    buildFilter:
+      paths:
+        - services/web/**
+        - pyproject.toml
+        - uv.lock
+    envVars:
+      # The two services' public addresses, for example https://readmission-auth.onrender.com
+      - key: AUTH_URL
+        sync: false
+      - key: MODEL_URL
+        sync: false
+      # A sleeping free service takes about a minute to wake, so wait longer than the default.
+      - key: REQUEST_TIMEOUT_SECONDS
+        value: "90"

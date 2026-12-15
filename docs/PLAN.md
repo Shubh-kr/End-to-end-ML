@@ -77,6 +77,14 @@ Total: 15 to 21 evenings. Phase 7 needs a Render account, which the owner opens.
 The planned `v0-2024-iris` tag was skipped: this setup can't push tags. The 2024 code stays in
 `legacy/` and in the git history.
 
+## Changes made during the build
+- **Drift check:** Evidently's current release doesn't import with pandas 3, which the project
+  needs, so Phase 7 uses a small PSI module (`monitor.py`) instead, with tests. The data has no
+  dates, so the weekly batch is a sample of held-out patients, plus a labelled simulated shift.
+- **MLflow UI:** left out of Docker Compose; `uv run mlflow ui` browses local runs.
+- **Screenshots and GIF:** not added in Phase 5, because this build setup couldn't run a browser.
+  They can come from the live demo.
+
 ## Risks
 - Readmission is hard to predict; lead with leakage handling, calibration and the gain over a baseline.
 - Render free tier: services sleep after 15 minutes idle, take about a minute to wake, share 750

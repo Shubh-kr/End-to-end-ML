@@ -2,19 +2,25 @@
 
 [![CI](https://github.com/Shubh-kr/readmission-risk-ml/actions/workflows/ci.yml/badge.svg)](https://github.com/Shubh-kr/readmission-risk-ml/actions/workflows/ci.yml)
 [![Integration](https://github.com/Shubh-kr/readmission-risk-ml/actions/workflows/integration.yml/badge.svg)](https://github.com/Shubh-kr/readmission-risk-ml/actions/workflows/integration.yml)
-
-> **Rebuild in progress.** This repo is being rebuilt phase by phase. Nothing below the roadmap is
-> claimed until its phase is merged.
+[![Drift check](https://github.com/Shubh-kr/readmission-risk-ml/actions/workflows/drift.yml/badge.svg)](https://github.com/Shubh-kr/readmission-risk-ml/actions/workflows/drift.yml)
 
 A hospital readmission risk system built end to end: a training pipeline that prevents data leakage
-and writes a report for every run, a model API, a sign-in service and a web app, each in its own
-container.
+and writes a report for every run, a model API, a sign-in service, a web app and a weekly drift
+check, each service in its own container.
 
-It uses the UCI [Diabetes 130-US Hospitals 1999-2008](https://archive.ics.uci.edu/dataset/296/diabetes+130-us-hospitals+for-years+1999-2008)
-dataset (CC BY 4.0) to predict readmission within 30 days. It is a demo, not a clinical tool.
+**The problem.** About one in nine (11.4%) diabetic inpatient encounters in this data ends in a return to
+hospital within 30 days. A hospital that could tell which patients are most at risk at discharge
+could plan follow-up for them. This project predicts that risk from the UCI
+[Diabetes 130-US Hospitals 1999-2008](https://archive.ics.uci.edu/dataset/296/diabetes+130-us-hospitals+for-years+1999-2008)
+dataset (CC BY 4.0), and shows every step needed to do it honestly. It is a demo, not a clinical tool.
 
-**Latest run report:** [shubh-kr.github.io/readmission-risk-ml](https://shubh-kr.github.io/readmission-risk-ml/).
-The model, its card and metrics are on the [Releases](https://github.com/Shubh-kr/readmission-risk-ml/releases) page.
+| | |
+| --- | --- |
+| Run report | [shubh-kr.github.io/readmission-risk-ml](https://shubh-kr.github.io/readmission-risk-ml/) |
+| Weekly drift check | [/drift/](https://shubh-kr.github.io/readmission-risk-ml/drift/), published by the first drift or release run after Phase 7 |
+| API reference | [/api/](https://shubh-kr.github.io/readmission-risk-ml/api/) |
+| Model, card and metrics | [Releases](https://github.com/Shubh-kr/readmission-risk-ml/releases) |
+| Live demo | Not deployed yet; [docs/DEPLOY.md](docs/DEPLOY.md) has the steps |
 
 ## Roadmap
 
@@ -26,8 +32,8 @@ The model, its card and metrics are on the [Releases](https://github.com/Shubh-k
 | 3 | Model API service | Done |
 | 4 | Sign-in service and security | Done |
 | 5 | Web app | Done |
-| 6 | Docker Compose and integration tests | In review |
-| 7 | Live demo and drift monitoring | Planned |
+| 6 | Docker Compose and integration tests | Done |
+| 7 | Live demo and drift monitoring | In review |
 
 The full plan is in [docs/PLAN.md](docs/PLAN.md).
 
@@ -44,12 +50,15 @@ flowchart LR
     train["Training pipeline<br/>GitHub Actions"] -->|model, card, metrics| release[("GitHub Release")]
     release -->|pinned by SHA-256 at build| model
     train -->|run report| pages[("GitHub Pages")]
+    release -->|weekly batch scored| drift["Drift check<br/>GitHub Actions"]
+    drift -->|drift page| pages
 ```
 
 Each box with a port is its own container with its own image, and only the web app talks to both
 services. The model service never sees a password: it checks tokens with the auth service's public
 key. The training code is not in any image; the model service downloads one released model when
-its image is built and checks the file's hash.
+its image is built and checks the file's hash. The live demo runs the same three images as free
+Render web services, described in `render.yaml`.
 
 ## Run the whole system
 
@@ -246,10 +255,68 @@ The image is about 830 MB, mostly pandas, pyarrow and numpy that Streamlit needs
 
 Run it with `scripts/up.sh` (see [Run the whole system](#run-the-whole-system)). The app reads
 `AUTH_URL` and `MODEL_URL` from the environment (see `.env.example`). `tests/test_web_*.py` run the
-app with Streamlit's test runner and the client against the real auth and model apps. A hosted demo
-comes in Phase 7.
+app with Streamlit's test runner and the client against the real auth and model apps. For the hosted
+version, see [Live demo](#live-demo).
 
-## The 2024 version
+## Drift monitoring
 
-The original Iris pipeline from March 2024 is kept in [legacy/](legacy/).
-Its README promised microservices, sign-in and a web app; this rebuild delivers them.
+A model trained on one patient mix can quietly get worse when the mix changes. Every Monday the
+**Weekly drift check** workflow downloads the model the model service pins, checks its SHA-256,
+scores a new batch of 2,000 encounters and compares it with the rows the model was trained on. It
+publishes the result to [/drift/](https://shubh-kr.github.io/readmission-risk-ml/drift/) and keeps
+the run report and API pages in place. It can also be started by hand.
+
+- **The measure:** the population stability index (PSI) for each of the 46 inputs and for the
+  model's risk score. Below 0.10 reads as stable, 0.10 to 0.25 as moderate, 0.25 or more as major.
+- **The reference:** the training split is rebuilt from the release's seed, and the run stops if its
+  row and patient counts differ from the release's.
+- **The honest part:** this dataset has no dates, so there is no truly new data. Each week's batch
+  is a random sample of held-out test patients from the same 1999 to 2008 data, so a stable result
+  is expected. The page says so, and adds a clearly labelled simulated shift (older patients, more
+  prior stays, longer stays) to show that the check does raise an alarm.
+
+The plan named Evidently for this; its current release doesn't import with pandas 3, which this
+project uses, so the check is a small PSI module instead (`src/readmission_risk/monitor.py`), with
+tests. Run it locally with `uv run readmission-risk drift` after a training run.
+
+## Live demo
+
+`render.yaml` runs the auth service, the model service and the web app as three free Render web
+services, built from this repository and redeployed when a push to `main` passes its checks.
+[docs/DEPLOY.md](docs/DEPLOY.md) has the setup steps.
+
+Free services sleep after 15 minutes without visitors and take about a minute to wake, so the
+first visit can be slow. Run with Render's settings in Docker, each service stayed well under the
+free plan's 512 MB: about 184 MB for the model service at peak, 68 MB for the web app and 47 MB for
+the auth service.
+
+## What the 2024 version promised, and what is built now
+
+The original Iris pipeline from March 2024 is kept in [legacy/](legacy/). It didn't run as
+written (the folder's README lists why). Each promise in its README, and what this rebuild has for
+it:
+
+| Promised in 2024 | Built now |
+| --- | --- |
+| A pipeline that prevents data leakage | Patient-grouped splits checked on every run, impossible labels removed, every fitted step inside one scikit-learn pipeline, and a leaky-versus-safe comparison in the report |
+| A report for each run | A self-contained HTML report and model card for every run, published to GitHub Pages with each release |
+| The model deployed as an API | A FastAPI model service with typed requests, batch scoring, SHAP explanations and contract tests |
+| An authentication service | A separate FastAPI service with Argon2id password hashes and 15-minute Ed25519 tokens, checked by the model service |
+| A web app | A Streamlit app with sign-in, form and CSV scoring, and the reasons behind each score |
+| Hiding credentials | Settings from the environment only, gitleaks in pre-commit and CI, no secret in the repository or the images |
+| Microservices | Three containers with Docker Compose, tested together in CI, and three Render services for the live demo |
+| Not promised in 2024 | Probability calibration, a fairness audit, model release by hash, Trivy image scans and a weekly drift check |
+
+## Limits
+
+- **The data is old and narrow:** US hospital billing records from 1999 to 2008, diabetic patients
+  only. Care has changed since, and the model has not been checked anywhere else.
+- **The signal is modest:** 0.68 ROC AUC, a small gain over logistic regression. At its threshold
+  the model misses about 60% of readmissions.
+- **Fairness is an audit, not a guarantee:** the report shows results by race, gender and age band;
+  race is missing for some patients and small groups are not scored.
+- **Drift here is a demonstration:** with no dates in the data, the weekly check can show that it
+  works, not that the model holds up over time.
+- **The live demo is a demo:** one shared demo account, free services that sleep, and rate limits
+  shared by all visitors.
+- **The web app has no screenshots here yet;** they can come from the live demo once it is deployed.

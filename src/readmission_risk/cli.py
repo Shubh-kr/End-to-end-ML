@@ -1,4 +1,4 @@
-"""Command line: ``readmission-risk download`` and ``readmission-risk train``."""
+"""Command line: ``readmission-risk download``, ``train``, ``api-docs`` and ``drift``."""
 
 from __future__ import annotations
 
@@ -49,6 +49,19 @@ def _parser() -> argparse.ArgumentParser:
     api_docs = commands.add_parser("api-docs", help="Write the static API reference page")
     api_docs.add_argument("--out", type=Path, default=Path("site/api"))
     api_docs.add_argument("--model-version", help="Release tag to name on the page")
+
+    drift = commands.add_parser("drift", help="Write the weekly drift page")
+    drift_source = drift.add_mutually_exclusive_group()
+    drift_source.add_argument("--data", type=Path, default=DEFAULT_DATA_PATH)
+    drift_source.add_argument(
+        "--synthetic", type=int, metavar="ROWS", help="Use fake data, made with the run's seed"
+    )
+    drift.add_argument("--model", type=Path, default=DEFAULT_OUT_DIR / "model.skops")
+    drift.add_argument("--metrics", type=Path, default=DEFAULT_OUT_DIR / "metrics.json")
+    drift.add_argument("--out", type=Path, default=Path("site/drift"))
+    drift.add_argument("--week", help="ISO week such as 2026-W51; defaults to this week")
+    drift.add_argument("--batch-size", type=int, default=2000)
+    drift.add_argument("--model-version", help="Release tag to name on the page")
     return parser
 
 
@@ -63,6 +76,9 @@ def main(argv: list[str] | None = None) -> int:
         return 0
 
     from readmission_risk import data
+
+    if args.command == "drift":
+        return _drift(args)
 
     if args.command == "download":
         path = data.download(args.data)
@@ -102,6 +118,36 @@ def main(argv: list[str] | None = None) -> int:
     if args.gate and not metrics["beats_baseline"]:
         print("Gate failed: gradient boosting did not beat the baseline", file=sys.stderr)
         return 1
+    return 0
+
+
+def _drift(args: argparse.Namespace) -> int:
+    from readmission_risk import data
+    from readmission_risk.drift_report import build_drift
+    from readmission_risk.modelio import load_model
+
+    metrics = json.loads(args.metrics.read_text())
+    if args.synthetic:
+        from readmission_risk.synthetic import make_synthetic
+
+        frame = make_synthetic(args.synthetic, seed=int(metrics["run"]["seed"]))
+    else:
+        frame = data.load(args.data)
+        expected = metrics.get("run", {}).get("data_sha256")
+        if expected and data.file_sha256(args.data) != expected:
+            # Parquet bytes can differ between library versions for the same rows, so this
+            # only warns; the row and patient counts are checked strictly in build_drift.
+            logging.warning("Data file hash differs from the one the model was trained on")
+    result = build_drift(
+        frame,
+        load_model(args.model),
+        metrics,
+        args.out,
+        week=args.week,
+        batch_size=args.batch_size,
+        model_version=args.model_version,
+    )
+    print(json.dumps({"week": result["week"], **result["weekly"]["summary"]}, indent=2))
     return 0
 
 

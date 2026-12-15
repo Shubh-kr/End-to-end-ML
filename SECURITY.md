@@ -110,6 +110,23 @@ into the auth service), and the demo password you type is hashed and saved in `.
    network. Without it the model service refuses to start. `AUTH_DISABLED=true` turns the checks off
    and logs a warning; use it only for a service no one else can reach.
 
+## On Render
+
+`render.yaml` and [docs/DEPLOY.md](docs/DEPLOY.md) set up the live demo.
+
+- `scripts/render_secrets.sh` makes the signing key and the demo user's hash with the auth image,
+  prints them once to paste into Render, and writes nothing to disk. The key is printed on one line
+  with `\n` between its lines, which the auth service reads back as line breaks.
+- The two secrets are `sync: false` in `render.yaml`: Render asks for them when the Blueprint is
+  created and keeps them in its environment settings. They are never in the repository.
+- The free plan has no private network, so all three services have public HTTPS addresses. The
+  model service still scores only with a valid token, and the JWKS address is fetched over HTTPS.
+- The services trust forwarded headers only from 127.0.0.1, so behind Render's proxy every caller
+  shares one rate-limit count. A visitor can't dodge the sign-in limit by sending a made-up
+  `X-Forwarded-For` header; the cost is that a busy minute can refuse sign-ins for everyone.
+- Render's proxy adds no Content-Security-Policy or frame rules, so the limit on Streamlit's
+  headers below applies to the demo too.
+
 ## Changing the signing key
 
 Make a new key, give it to the auth service and restart it. New tokens use the new key at once,
