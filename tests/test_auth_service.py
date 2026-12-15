@@ -193,6 +193,13 @@ def test_bad_settings_are_refused(overrides: dict, message: str) -> None:
         settings(**overrides)
 
 
+def test_signing_key_may_be_given_on_one_line() -> None:
+    one_line = PEM.strip().replace("\n", "\\n")
+    assert "\n" not in one_line
+    assert settings(auth_signing_key=one_line).signing_key_pem() == PEM.strip().encode()
+    assert SigningKey.from_pem(settings(auth_signing_key=one_line).signing_key_pem())
+
+
 def test_the_hash_never_shows_in_settings_output() -> None:
     assert DEMO_HASH not in repr(settings())
     assert PEM not in repr(settings())

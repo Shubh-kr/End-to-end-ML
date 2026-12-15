@@ -1,0 +1,99 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Readmission risk: weekly drift check {{ d.week }}</title>
+<style>
+  :root { --ink:#1d2430; --muted:#5b6472; --line:#e3e6ea; --accent:#2a6fdb; --warn:#a15c00; }
+  body { font: 15px/1.55 -apple-system, "Segoe UI", Roboto, Helvetica, Arial, sans-serif; color: var(--ink); margin: 0; background: #fafbfc; }
+  main { max-width: 980px; margin: 0 auto; padding: 32px 20px 64px; }
+  h1 { font-size: 28px; margin: 0 0 4px; }
+  h2 { font-size: 20px; margin: 40px 0 8px; padding-top: 8px; border-top: 1px solid var(--line); }
+  p.lede, .muted { color: var(--muted); }
+  .note { background: #fff7e6; border: 1px solid #f3d9a4; color: var(--warn); padding: 10px 14px; border-radius: 6px; }
+  table { border-collapse: collapse; width: 100%; margin: 10px 0 4px; background: #fff; }
+  th, td { text-align: left; padding: 7px 10px; border-bottom: 1px solid var(--line); font-variant-numeric: tabular-nums; }
+  th { font-weight: 600; background: #f3f5f7; }
+  td.num, th.num { text-align: right; }
+  .cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 12px; margin: 16px 0; }
+  .card { background: #fff; border: 1px solid var(--line); border-radius: 8px; padding: 12px 14px; }
+  .card .v { font-size: 26px; font-weight: 600; }
+  .card .k { color: var(--muted); font-size: 13px; }
+  .charts { display: grid; grid-template-columns: repeat(auto-fit, minmax(290px, 1fr)); gap: 12px; }
+  .charts img, img.wide { width: 100%; height: auto; background: #fff; border: 1px solid var(--line); border-radius: 8px; }
+  img.wide { max-width: 640px; }
+  nav a { margin-right: 14px; color: var(--accent); text-decoration: none; }
+  code { background: #eef1f4; padding: 1px 5px; border-radius: 4px; }
+  .badge { display:inline-block; padding:1px 8px; border-radius:10px; font-size:12px; font-weight:600; }
+  .badge.stable { background:#eef1f4; color:#4a5260; }
+  .badge.moderate { background:#fff1de; color:#8a4b00; }
+  .badge.major { background:#fde4df; color:#9b2c17; }
+  .sim { border-left: 4px solid #c23b22; padding-left: 14px; }
+  details summary { cursor: pointer; color: var(--accent); margin: 8px 0; }
+</style>
+</head>
+<body>
+</head>
+<body>
+<main>
+<h1>Weekly drift check, {{ d.week }}</h1>
+<p class="lede">Compares a batch of encounters with the rows the model was trained on, input by input and for the
+model's risk score. Generated {{ d.generated_at }}{% if d.model_version %} for model <code>{{ d.model_version }}</code>{% endif %}.</p>
+<nav><a href="../">Run report</a><a href="../api/">API reference</a><a href="drift.json">drift.json</a><a href="#weekly">This week</a><a href="#simulated">Simulated shift</a><a href="#method">Method</a></nav>
+<p class="note">The UCI data has no admission dates, so there is no real new data to watch. Each week's batch is a
+random sample of {{ "{:,}".format(d.weekly.rows) }} held-out test encounters from the same 1999 to 2008 data, chosen by
+the week's name. A stable result is expected. It shows the check runs end to end every week; it is not evidence about
+real-world drift. The second section applies a made-up shift to show that the check does raise an alarm.</p>
+
+{% macro section(s, c, label) %}
+{% set m = s.summary %}
+<div class="cards">
+  <div class="card"><div class="v">{{ m.inputs_major }}</div><div class="k">Inputs with a major shift (PSI 0.25 or more), of {{ m.inputs }}</div></div>
+  <div class="card"><div class="v">{{ m.inputs_moderate }}</div><div class="k">Inputs with a moderate shift (PSI 0.10 to 0.25)</div></div>
+  <div class="card"><div class="v">{{ "%.3f"|format(m.score_psi) }}</div><div class="k">PSI of the risk score <span class="badge {{ m.score_status }}">{{ m.score_status }}</span></div></div>
+  <div class="card"><div class="v">{{ "%.1f"|format(100 * m.flagged_share) }}%</div><div class="k">Flagged at the {{ "%.2f"|format(d.threshold) }} threshold</div></div>
+</div>
+<div class="charts">
+  <img alt="Bar chart of the inputs with the largest PSI, {{ label }}" src="data:image/png;base64,{{ c.psi }}">
+  <img alt="Histogram of risk scores for the training rows and the batch, {{ label }}" src="data:image/png;base64,{{ c.scores }}">
+</div>
+<details>
+<summary>All {{ s.table|length }} rows</summary>
+<table>
+  <tr><th>Input</th><th>Kind</th><th class="num">PSI</th><th>Status</th><th class="num">Missing, training</th><th class="num">Missing, batch</th></tr>
+  {% for r in s.table %}
+  <tr><td>{{ r.column }}</td><td>{{ r.kind }}</td><td class="num">{{ "%.4f"|format(r.psi) }}</td><td><span class="badge {{ r.status }}">{{ r.status }}</span></td><td class="num">{{ "%.1f"|format(100 * r.missing_reference) }}%</td><td class="num">{{ "%.1f"|format(100 * r.missing_current) }}%</td></tr>
+  {% endfor %}
+</table>
+</details>
+{% endmacro %}
+
+<h2 id="weekly">This week's batch</h2>
+{% set w = d.weekly.summary %}
+<p>{% if w.inputs_major == 0 and w.score_status == "stable" %}No major shift: {{ w.inputs_moderate }} of {{ w.inputs }} inputs moved moderately and the risk score is stable.{% else %}{{ w.inputs_major }} inputs shifted a lot and the risk score is {{ w.score_status }}. Worth a look before trusting this week's scores.{% endif %}</p>
+{{ section(d.weekly, charts.weekly, d.week) }}
+
+<div class="sim">
+<h2 id="simulated">Simulated shift: made-up data, for illustration</h2>
+<p class="note">Everything in this section is SIMULATED. It takes the same batch and changes it on purpose: half the
+patients are moved to age 80 to 90, every patient gets on average 2 more prior inpatient stays, and every stay is 3
+days longer (capped at 14). It shows what the page looks like when the patient mix really changes.</p>
+{% set s = d.simulated_shift.summary %}
+<p>{{ s.inputs_major }} inputs show a major shift and the risk score PSI is {{ "%.3f"|format(s.score_psi) }} ({{ s.score_status }}).
+The share flagged moves from {{ "%.1f"|format(100 * w.flagged_share) }}% to {{ "%.1f"|format(100 * s.flagged_share) }}%.</p>
+{{ section(d.simulated_shift, charts.simulated, "SIMULATED shift") }}
+</div>
+
+<h2 id="method">Method</h2>
+<p>The training rows are rebuilt from the released model's own split (seed and sample from <code>metrics.json</code>),
+and the run stops if the row counts don't match the release. {{ "{:,}".format(d.reference_rows) }} training rows are the
+reference; the batch is drawn from {{ "{:,}".format(d.pool_rows) }} held-out test rows, so no batch row was used to train.</p>
+<p>The population stability index sums, over bins, (batch share minus training share) times the log of their ratio.
+Numbers use the training data's deciles plus a bin for missing values. Categories use the training data's 20 most
+common values plus "other" and "missing". Below 0.10 is read as stable, 0.10 to 0.25 as moderate and 0.25 or more as
+major. These are common rules of thumb, not tested limits for this model.</p>
+<p class="muted">A portfolio demo, not a clinical tool.</p>
+</main>
+</body>
+</html>

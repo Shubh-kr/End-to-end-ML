@@ -1,8 +1,8 @@
 name: Release model and report
 
 # Run by hand from the Actions tab, on main only. It trains on the full UCI data, publishes the
-# run report and the API reference page to GitHub Pages, and attaches the model, its card and
-# metrics to a GitHub Release.
+# run report, the API reference and the drift page to GitHub Pages, and attaches the model, its
+# card and metrics to a GitHub Release.
 # GitHub Pages must be set to "GitHub Actions" in the repository settings first.
 
 on:
@@ -57,12 +57,7 @@ jobs:
       - name: Job summary
         run: uv run python scripts/metrics_summary.py artifacts/metrics.json >> "$GITHUB_STEP_SUMMARY"
       - name: Prepare the Pages site
-        run: |
-          mkdir -p site
-          cp artifacts/report.html site/index.html
-          cp artifacts/model_card.md artifacts/metrics.json site/
-          uv run readmission-risk api-docs --out site/api --model-version "$TAG"
-          touch site/.nojekyll
+        run: scripts/build_site.sh artifacts "$TAG"
       - uses: actions/upload-pages-artifact@v3
         with:
           path: site
@@ -80,6 +75,10 @@ jobs:
     name: Publish the report to GitHub Pages
     needs: build
     runs-on: ubuntu-latest
+    # Shared with the weekly drift workflow, so two Pages deploys never run at once.
+    concurrency:
+      group: pages
+      cancel-in-progress: false
     permissions:
       pages: write
       id-token: write

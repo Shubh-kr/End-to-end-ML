@@ -51,8 +51,8 @@ def _comma_list(value: Any) -> Any:
 class AuthSettings(BaseSettings):
     """Every value comes from an environment variable of the same name in upper case.
 
-    The signing key comes from ``AUTH_SIGNING_KEY`` (PEM text) or ``AUTH_SIGNING_KEY_PATH`` (a
-    PEM file), never from the repository.
+    The signing key comes from ``AUTH_SIGNING_KEY`` (PEM text, with real line breaks or ``\\n``)
+    or ``AUTH_SIGNING_KEY_PATH`` (a PEM file), never from the repository.
     """
 
     model_config = SettingsConfigDict(env_file=None, extra="ignore")
@@ -90,6 +90,7 @@ class AuthSettings(BaseSettings):
 
     def signing_key_pem(self) -> bytes:
         if self.auth_signing_key is not None:
-            return self.auth_signing_key.get_secret_value().encode()
+            # A host's settings page may only take one line, so "\n" is read as a line break.
+            return self.auth_signing_key.get_secret_value().replace("\\n", "\n").encode()
         assert self.auth_signing_key_path is not None  # noqa: S101 (checked by the validator)
         return self.auth_signing_key_path.read_bytes()

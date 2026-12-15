@@ -1,0 +1,100 @@
+name: Weekly drift check
+
+# Every Monday, and by hand from the Actions tab: downloads the released model the model image
+# pins, checks its SHA-256, compares a new weekly batch with the training rows and republishes
+# the whole GitHub Pages site with the drift page at /drift/. The UCI data has no dates, so the
+# batch is drawn from held-out rows of the same data: this shows the check works, not real drift.
+# GitHub turns scheduled workflows off after 60 days without activity in the repository.
+
+on:
+  schedule:
+    - cron: "17 3 * * 1"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: drift
+  cancel-in-progress: false
+
+jobs:
+  build:
+    name: Build the drift page
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+      - uses: astral-sh/setup-uv@v10.4.2
+        with:
+          enable-cache: true
+      - name: Install Python and dependencies
+        run: uv sync --locked
+      - name: Read the pinned model from the Dockerfile
+        run: |
+          read_arg() { sed -n "s/^ARG $1=//p" Dockerfile | head -n 1; }
+          tag=$(read_arg MODEL_TAG)
+          model_sha=$(read_arg MODEL_SHA256)
+          metrics_sha=$(read_arg METRICS_SHA256)
+          [[ "$tag" =~ ^v[0-9]+\.[0-9]+\.[0-9]+(-[a-z0-9.]+)?$ ]] || { echo "Bad tag: $tag"; exit 1; }
+          [[ "$model_sha" =~ ^[0-9a-f]{64}$ && "$metrics_sha" =~ ^[0-9a-f]{64}$ ]] || { echo "Bad hash"; exit 1; }
+          {
+            echo "MODEL_TAG=$tag"
+            echo "MODEL_SHA256=$model_sha"
+            echo "METRICS_SHA256=$metrics_sha"
+          } >> "$GITHUB_ENV"
+      - name: Download and check the released model
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          mkdir -p release
+          gh release download "$MODEL_TAG" --dir release \
+            --pattern model.skops --pattern metrics.json --pattern report.html --pattern model_card.md
+          printf '%s  %s\n' "$MODEL_SHA256" release/model.skops "$METRICS_SHA256" release/metrics.json \
+            | sha256sum --check --strict
+      - name: Restore cached dataset
+        id: data-cache
+        uses: actions/cache@v4
+        with:
+          path: data/raw
+          key: uci-296-v1
+      - name: Download dataset
+        if: steps.data-cache.outputs.cache-hit != 'true'
+        run: uv run readmission-risk download
+      - name: Build the Pages site
+        run: scripts/build_site.sh release "$MODEL_TAG"
+      - name: Job summary
+        run: |
+          uv run python - >> "$GITHUB_STEP_SUMMARY" <<'PY'
+          import json
+          d = json.load(open("site/drift/drift.json"))
+          for name, key in (("This week", "weekly"), ("Simulated shift", "simulated_shift")):
+              s = d[key]["summary"]
+              print(f"### {name} ({d['week']})\n")
+              print(f"- Inputs with a major shift: {s['inputs_major']} of {s['inputs']}")
+              print(f"- Inputs with a moderate shift: {s['inputs_moderate']}")
+              print(f"- Risk score PSI: {s['score_psi']} ({s['score_status']})\n")
+          PY
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: site
+
+  pages:
+    name: Publish to GitHub Pages
+    needs: build
+    runs-on: ubuntu-latest
+    # Shared with the release workflow, so two Pages deploys never run at once.
+    concurrency:
+      group: pages
+      cancel-in-progress: false
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deploy.outputs.page_url }}
+    steps:
+      - id: deploy
+        uses: actions/deploy-pages@v4

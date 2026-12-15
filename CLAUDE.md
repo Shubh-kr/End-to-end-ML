@@ -1,6 +1,6 @@
 # Working rules for this repository
 
-This repo is being rebuilt phase by phase from `docs/PLAN.md`. Read that file before any work.
+This repo was rebuilt phase by phase from `docs/PLAN.md`. Read that file before any work.
 
 ## How work is done
 - One phase per branch (`phase-N/<short-name>`) and one pull request. Stop when the PR is open.
@@ -30,5 +30,10 @@ This repo is being rebuilt phase by phase from `docs/PLAN.md`. Read that file be
   (`tests/test_web_fields.py` checks this).
 - `docker-compose.yml` and `scripts/up.sh` run the three services together; the Integration
   workflow uses the same script. The signing key lives in a Docker volume, never in the repo or `.env`.
+- `src/readmission_risk/monitor.py` and `drift_report.py`: the weekly drift check (PSI), published to
+  `/drift/` on Pages. `scripts/build_site.sh` builds the whole Pages site for both the Release and
+  the Weekly drift check workflows, so neither removes the other's pages; keep them using it.
+- `render.yaml` and `docs/DEPLOY.md`: the live demo on Render. Creating or changing the Render
+  services is the owner's step.
 - `legacy/`: the 2024 Iris code, kept for history only. Don't edit, lint or import it.
 - `data/`, `mlruns/`, `artifacts/`, `reports/` are build outputs and stay out of git.
