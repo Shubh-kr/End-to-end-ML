@@ -178,6 +178,10 @@ def test_settings_come_from_the_environment(monkeypatch, tmp_path: Path) -> None
     [
         ({"auth_signing_key": None}, "exactly one"),
         ({"auth_signing_key_path": "/tmp/also.pem"}, "exactly one"),  # noqa: S108
+        ({"auth_ephemeral_key": True}, "exactly one"),
+        ({"auth_demo_password": "short"}, "12 to 128"),
+        ({"auth_demo_password": "x" * 129}, "12 to 128"),
+        ({"auth_demo_password": PASSWORD}, "both AUTH_DEMO_USERS and AUTH_DEMO_PASSWORD"),
         ({"auth_demo_users": {"demo": {"password_hash": "plain-text"}}}, "Argon2id"),
         (
             {"auth_demo_users": {"demo": {"password_hash": DEMO_HASH, "scopes": ["admin"]}}},
@@ -259,3 +263,55 @@ class _Lines:
 
     def readline(self) -> str:
         return self._text
+
+
+def render_settings(**overrides) -> AuthSettings:
+    """The Render setup: a key made at start and the demo password in the environment."""
+    values = {
+        "auth_ephemeral_key": True,
+        "auth_demo_password": PASSWORD,
+        "auth_token_rate_limit": "1000/minute",
+        **overrides,
+    }
+    return AuthSettings(**values)
+
+
+def test_ephemeral_key_and_demo_password_sign_in() -> None:
+    with TestClient(create_app(render_settings())) as test_client:
+        response = sign_in(test_client)
+        assert response.status_code == 200
+        jwks = test_client.get("/.well-known/jwks.json").json()
+        assert test_client.get("/health").json()["key_id"] == jwks["keys"][0]["kid"]
+        assert set(jwks["keys"][0]) == {"kty", "crv", "x", "kid", "use", "alg"}  # public parts only
+        verifier = TokenVerifier(StaticKeys(jwks), issuer=ISSUER, audience=AUDIENCE)
+        assert verifier.verify(response.json()["access_token"]).subject == "demo"
+        assert sign_in(test_client, password="wrong password here").status_code == 401
+
+
+def test_each_start_makes_a_new_ephemeral_key() -> None:
+    kids = set()
+    for _ in range(2):
+        with TestClient(create_app(render_settings())) as test_client:
+            kids.add(test_client.get("/health").json()["key_id"])
+    assert len(kids) == 2
+    with pytest.raises(ValueError, match="no signing key"):
+        render_settings().signing_key_pem()
+
+
+def test_render_settings_come_from_the_environment(monkeypatch) -> None:
+    monkeypatch.setenv("AUTH_EPHEMERAL_KEY", "true")
+    monkeypatch.setenv("AUTH_DEMO_PASSWORD", PASSWORD)
+    # Render may keep a left-over setting with an empty value; empty counts as not set.
+    monkeypatch.setenv("AUTH_SIGNING_KEY", "")
+    monkeypatch.setenv("AUTH_DEMO_USERS", "")
+    loaded = AuthSettings()
+    assert loaded.auth_signing_key is None
+    assert loaded.auth_demo_users == {}
+    with TestClient(create_app(loaded)) as test_client:
+        assert sign_in(test_client).status_code == 200
+
+
+def test_the_demo_password_never_shows() -> None:
+    loaded = render_settings()
+    assert PASSWORD not in repr(loaded)
+    assert PASSWORD not in str(loaded.model_dump())

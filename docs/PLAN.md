@@ -84,6 +84,10 @@ The planned `v0-2024-iris` tag was skipped: this setup can't push tags. The 2024
 - **MLflow UI:** left out of Docker Compose; `uv run mlflow ui` browses local runs.
 - **Screenshots and GIF:** not added in Phase 5, because this build setup couldn't run a browser.
   They can come from the live demo.
+- **Render auth settings:** the first Render setup needed a signing key and a password hash made
+  with Docker beforehand, and the auth deploy failed. On Render the auth service now makes its key
+  at start (`AUTH_EPHEMERAL_KEY`) and takes the demo password (`AUTH_DEMO_PASSWORD`), hashing it
+  when it starts. Docker Compose still uses a saved key and a stored hash.
 
 ## Risks
 - Readmission is hard to predict; lead with leakage handling, calibration and the gain over a baseline.

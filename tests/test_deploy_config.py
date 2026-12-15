@@ -8,7 +8,8 @@ import pytest
 import yaml
 
 ROOT = Path(__file__).resolve().parents[1]
-SECRETS = {"AUTH_SIGNING_KEY", "AUTH_DEMO_USERS"}
+SECRETS = {"AUTH_DEMO_PASSWORD"}
+OLD_SECRETS = {"AUTH_SIGNING_KEY", "AUTH_DEMO_USERS"}
 
 
 def _load(path: str) -> dict:
@@ -36,8 +37,11 @@ def test_render_secrets_and_addresses_are_never_in_the_file(render) -> None:
             if var["key"] in SECRETS or var["key"].endswith("_URL"):
                 assert var.get("sync") is False, var["key"]
                 assert "value" not in var, var["key"]
-    auth_keys = {v["key"] for v in render["readmission-auth"]["envVars"]}
-    assert auth_keys == SECRETS
+    auth_env = {v["key"]: v for v in render["readmission-auth"]["envVars"]}
+    assert set(auth_env) == SECRETS | {"AUTH_EPHEMERAL_KEY"}
+    assert auth_env["AUTH_EPHEMERAL_KEY"]["value"] == "true"
+    # Render has no disk and the owner may have no Docker: no key or hash to make beforehand.
+    assert not set(auth_env) & OLD_SECRETS
 
 
 def test_render_points_each_service_at_what_it_needs(render) -> None:

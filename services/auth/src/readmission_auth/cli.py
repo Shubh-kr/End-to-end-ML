@@ -15,9 +15,8 @@ import sys
 from pathlib import Path
 
 from readmission_auth.keys import SigningKey, new_private_key_pem
+from readmission_auth.settings import MIN_PASSWORD_LENGTH
 from readmission_auth.tokens import hash_password
-
-MIN_PASSWORD_LENGTH = 12
 
 
 def gen_key(out: str) -> None:

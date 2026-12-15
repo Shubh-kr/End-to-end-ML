@@ -10,9 +10,10 @@ from datetime import UTC, datetime, timedelta
 import jwt
 from pwdlib import PasswordHash
 from pwdlib.hashers.argon2 import Argon2Hasher
+from pydantic import SecretStr
 
 from readmission_auth.keys import SigningKey
-from readmission_auth.settings import AuthSettings, DemoUser
+from readmission_auth.settings import DEMO_USER, AuthSettings, DemoUser
 
 # pwdlib's Argon2id defaults (argon2-cffi's RFC 9106 low-memory profile).
 PASSWORD_HASH = PasswordHash((Argon2Hasher(),))
@@ -33,7 +34,11 @@ class TokenIssuer:
     """Checks a user's password and signs a short-lived token for the scopes they may use."""
 
     def __init__(self, settings: AuthSettings, key: SigningKey) -> None:
-        self._users: dict[str, DemoUser] = settings.auth_demo_users
+        self._users: dict[str, DemoUser] = dict(settings.auth_demo_users)
+        if settings.auth_demo_password is not None:
+            # Hashed once at start; the plain password is not kept on this object.
+            hashed = hash_password(settings.auth_demo_password.get_secret_value())
+            self._users[DEMO_USER] = DemoUser(password_hash=SecretStr(hashed))
         self._key = key
         self._ttl = timedelta(minutes=settings.auth_token_ttl_minutes)
         self._issuer = settings.auth_issuer
